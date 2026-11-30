@@ -30,3 +30,7 @@ $('#semanticSpotlight').checked=false;ui.draw(ctx);assert(fills.every(c=>c.endsW
 fills.length=0;$('#semanticSpotlight').checked=true;$('#semanticSpotlight').onchange();ui.draw(ctx);assert(fills[0].endsWith('28'));assert(fills[1].endsWith('0a'));assert.deepEqual(ui.candidates(),savedCandidates);
 fills.length=0;$('#semanticList').children[1].onclick();ui.draw(ctx);assert(fills[0].endsWith('0a'));assert(fills[1].endsWith('28'));assert.deepEqual(ui.candidates(),savedCandidates);
 console.log('PASS: selected-room spotlight follows selection without changing geometry or approval');
+
+// A rejected (invisible) selection must not dim every remaining visible room.
+reset();$('#semanticSpotlight').checked=true;$('#semanticReject').onclick();fills.length=0;ui.draw(ctx);assert.equal(fills.length,1);assert(fills[0].endsWith('28'),'No invisible spotlight target');
+console.log('PASS: spotlight retains visible room colors after rejecting its selected candidate');

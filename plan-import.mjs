@@ -1,6 +1,6 @@
 import {setupPlanGuide} from './plan-guide.mjs?v=20261130-guidance';
 import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261130-room-edit';
-import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-guidance';
+import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-tools';
 import {pdfPlanTokens} from './plan-ocr.mjs?v=20261128-rooms';
 import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs';
 import {readCAD} from './cad-runtime.mjs';
@@ -235,7 +235,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   }
   draw();status('編集しました。赤い線が実際の壁に合うように調整してください。');
  }
- semantic=setupSemanticReview({readOCR,getSource:()=>({canvas:source,width:source.width,height:source.height,canRead:source.width>=8&&!cad&&!fromModel&&!busy}),getLines:()=>lines,changed:()=>{draw();controls();},setTool:tool=>{$('#planTool').value=tool;$('#planTool').onchange();$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});},previewExclusion:rect=>{exclusionPreview={rect,...exclude(lines,[rect])};$('#planShowOriginal').checked=false;draw();$('#planExclusionReview').scrollIntoView?.({block:'nearest',behavior:'instant'});}});
+ semantic=setupSemanticReview({readOCR,getSource:()=>({canvas:source,width:source.width,height:source.height,canRead:source.width>=8&&!cad&&!fromModel&&!busy}),getLines:()=>lines,changed:()=>{draw();controls();},setTool:(tool,{scroll=true}={})=>{$('#planTool').value=tool;$('#planTool').onchange();if(scroll)$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});},previewExclusion:rect=>{exclusionPreview={rect,...exclude(lines,[rect])};$('#planShowOriginal').checked=false;draw();$('#planExclusionReview').scrollIntoView?.({block:'nearest',behavior:'instant'});}});
  topology=setupTopologyReview({getImage:()=>fromModel||cad?null:sx.getImageData(0,0,source.width,source.height),getState:()=>({lines,candidates:semantic.candidates(),scale:(+$('#planWidth').value||10)/source.width,scaleY:(+$('#planWidth').value||10)*(sourceAspect??source.height/source.width)/source.height,busy:busy||semantic.busy||semantic.isDrawing}),changed:draw,replaceLines:(next,{keepCandidates=false,opening}={})=>{if(busy||semantic.busy)return;const saved=semantic.snapshot();if(opening){const a={x:opening.x1,y:opening.y1},b={x:opening.x2,y:opening.y2};next=insertPlanDoor(lines,a,b,Math.max(3,(+$('#planThickness').value||.12)*source.width/(+$('#planWidth').value||10)*1.5));if(opening.kind==='window')next[next.length-1].kind='window';}history();lines=next;pending=null;exclusionPreview=null;if(keepCandidates){semantic.restore(saved);roomsReviewed=true;needsRoomRebuild=false;reviewedPolygons=outlineSignature();}draw();}});
  $('#planExtent').onclick=()=>{if(!(+$('#planExtentWidth').value>=1&&+$('#planExtentWidth').value<=60&&+$('#planExtentDepth').value>=1&&+$('#planExtentDepth').value<=60)){status('先に建物の幅と奥行をm単位で入力してください。');return;}$('#planTool').value='extent';$('#planTool').onchange();status('入力した幅・奥行に対応する建物の左上と右下を選んでください。範囲外の寸法線・敷地線を除き、実寸を設定します。');$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});};
  canvas.addEventListener('pointerdown',e=>{if(busy||semantic.busy||pointer!==null||$('#planTool').value==='pan'||$('#planShowOriginal').checked)return;e.preventDefault();pointer={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
@@ -251,7 +251,11 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  $('#planApplyExclusion').onclick=()=>{if(busy||!exclusionPreview?.removed.length)return;history();lines=exclusionPreview.lines;exclusions.push(exclusionPreview.rect);exclusionPreview=null;draw();status('選んだ範囲の線を除外しました。原図の画像・範囲外の線・窓・出入口は保持しています。続けて別の範囲を選ぶか「戻す」で取り消せます。');};
  $('#planCancelExclusion').onclick=()=>{exclusionPreview=null;pending=null;draw();status('除外を取り消しました。線は変更していません。');};
  $('#planShowOriginal').onchange=()=>{pending=null;pointer=null;canvas.style.touchAction=$('#planShowOriginal').checked||$('#planTool').value==='pan'?'pan-x pan-y':'none';draw();};
- $('#planTool').onchange=()=>{pending=null;pointer=null;exclusionPreview=null;$('#planShowOriginal').checked=false;const pan=$('#planTool').value==='pan';canvas.style.touchAction=pan?'pan-x pan-y':'none';canvas.style.cursor=pan?'grab':'crosshair';draw();status(pan?'図面を指で動かして表示位置を変えられます。編集する時は操作を選び直してください。':'図面上をタップして編集します。拡大後は「図面を移動」で表示位置を変えられます。');};
+ $('#planTool').onchange=()=>{
+  const requested=$('#planTool').value;
+  if(requested==='roomPolygon'&&!semantic?.isDrawing){if(semantic?.startPolygon())return;safeTool();draw();status('先に「候補を手動追加」で部屋を作るか、編集する部屋候補を選んでください。');return;}
+  if(requested==='semantic'&&!semantic?.hasSelection){safeTool();draw();status('先に「候補を手動追加」で部屋を作るか、編集する部屋候補を選んでください。');return;}
+  pending=null;pointer=null;exclusionPreview=null;$('#planShowOriginal').checked=false;const pan=$('#planTool').value==='pan';canvas.style.touchAction=pan?'pan-x pan-y':'none';canvas.style.cursor=pan?'grab':'crosshair';draw();status(pan?'図面を指で動かして表示位置を変えられます。編集する時は操作を選び直してください。':'図面上をタップして編集します。拡大後は「図面を移動」で表示位置を変えられます。');};
  $('#planZoomIn').onclick=()=>setZoom(zoom+.5);$('#planZoomOut').onclick=()=>setZoom(zoom-.5);$('#planZoomFit').onclick=()=>setZoom(1);
  $('#planUndo').onclick=()=>{if(busy||!undo.length)return;redo.push(editState());restoreEditState(undo.pop());pending=null;draw();};
  $('#planRedo').onclick=()=>{if(busy||!redo.length)return;undo.push(editState());restoreEditState(redo.pop());pending=null;draw();};

@@ -283,3 +283,22 @@ assert.equal(result.annotations.length,1);assert.equal(result.annotations[0].nam
 currentDesign=result;$('#editCurrentPlan').onclick();$('#semanticReject').onclick();assert.equal($('#planBuild').disabled,true);assert.equal($('#planBuildWalls').hidden,false,'Rejecting all room labels must offer an explicit walls-only preview');
 $('#planBuildWalls').onclick();assert.equal(result.annotations,undefined);assert.equal(result.roomsReviewed,undefined);assert.equal(result.walls.length,4);
 console.log('PASS: guarded empty stroke, single-room removal/rebuild and all-room rejection with explicit walls-only preview');
+
+// The operation dropdown must start the same polygon session as its shortcut.
+currentDesign={...currentDesign,roomsReviewed:true,annotations:reviewedRooms};$('#editCurrentPlan').onclick();
+$('#planTool').value='roomPolygon';$('#planTool').onchange();
+assert.equal($('#planBuild').disabled,true,'Dropdown polygon selection must begin an edit session');
+assert.equal($('#semanticCancelShape').disabled,false);
+click(35,30);click(100,30);click(100,130);click(35,130);$('#semanticFinishCanvas').onclick();$('#semanticAccept').onclick();
+$('#topologyRebuild').onclick();$('#topologyApply').onclick();$('#planBuild').onclick();
+assert.equal(result.annotations[0].name,'居間');assert.notDeepEqual(result.annotations[0].polygon,reviewedRooms[0].polygon);
+// A rectangle's first corner belongs to its original room, not the next selection.
+currentDesign={...currentDesign,annotations:reviewedRooms};$('#editCurrentPlan').onclick();
+$('#semanticRect').onclick();click(30,30);assert.match($('#planCount').textContent,/1点目/);
+$('#semanticList').children[1].onclick();assert.doesNotMatch($('#planCount').textContent,/1点目/,'Switching a room must discard an unfinished corner');
+click(190,140);$('#planBuild').onclick();assert.deepEqual(result.annotations,reviewedRooms);
+// Without any room candidate, the dropdown explains how to start rather than silently ignoring taps.
+currentDesign={...currentDesign,roomsReviewed:undefined,annotations:undefined};$('#editCurrentPlan').onclick();
+$('#planTool').value='roomPolygon';$('#planTool').onchange();assert.equal($('#planTool').value,'pan');assert.match($('#planStatus').textContent,/候補/);
+$('#planTool').value='semantic';$('#planTool').onchange();assert.equal($('#planTool').value,'pan');assert.match($('#planStatus').textContent,/候補/);
+console.log('PASS: dropdown polygon creation, room-bound rectangle input and no-candidate recovery');
