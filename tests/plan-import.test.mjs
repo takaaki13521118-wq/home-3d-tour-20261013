@@ -270,3 +270,16 @@ $('#planTool').value='wall';click(120,24);click(120,155);const savedDraftCount=$
 $('#closePlanImport').onclick();$('#openPlanImport').onclick();assert.equal($('#planCount').textContent,savedDraftCount,'Reopening the same model must retain its unbuilt edits');
 currentDesign={...savedModel,name:'別の保存案',walls:savedModel.walls.slice(0,3)};$('#closePlanImport').onclick();$('#openPlanImport').onclick();assert.match($('#planSourceInfo').textContent,/別の保存案/);assert.match($('#planCount').textContent,/3 本/);
 console.log('PASS: first-use saved/shared model editor, draft reopen and switching saved models');
+
+// Rejecting reviewed rooms must rebuild only the remaining room, with an escape
+// to an explicit walls-only preview when every room candidate is rejected.
+const roomPolygon=(l,r)=>[{x:l,y:.1},{x:r,y:.1},{x:r,y:.9},{x:l,y:.9}];
+const reviewedRooms=[{name:'居間',kind:'room',x:.3,y:.5,left:.1,right:.5,top:.1,bottom:.9,polygon:roomPolygon(.1,.5)},{name:'収納',kind:'storage',x:.7,y:.5,left:.5,right:.9,top:.1,bottom:.9,polygon:roomPolygon(.5,.9)}];
+currentDesign={version:2,name:'除外の検証',width:10,depth:10,height:2.6,thickness:.12,roof:'none',wall:'#eeeeee',roomsReviewed:true,annotations:reviewedRooms,walls:reviewedRooms.flatMap(r=>r.polygon.map((a,i)=>({x1:(a.x-.5)*10,z1:(a.y-.5)*10,x2:(r.polygon[(i+1)%4].x-.5)*10,z2:(r.polygon[(i+1)%4].y-.5)*10,kind:'wall'})))};
+$('#closePlanImport').onclick();$('#openPlanImport').onclick();
+$('#semanticPolygon').onclick();assert.equal($('#planFile').disabled,true);assert.equal($('#planBuild').disabled,true);assert.equal($('#planUndo').disabled,true);$('#semanticCancelShape').onclick();assert.equal($('#planFile').disabled,false);assert.equal($('#planBuild').disabled,false);
+$('#semanticReject').onclick();assert.equal($('#planBuild').disabled,true);$('#topologyRebuild').onclick();$('#topologyApply').onclick();$('#planBuild').onclick();
+assert.equal(result.annotations.length,1);assert.equal(result.annotations[0].name,'収納');assert(result.walls.every(w=>w.x1>=0&&w.x2>=0),'Rejected living room must not leave its outline after rebuilding');
+currentDesign=result;$('#editCurrentPlan').onclick();$('#semanticReject').onclick();assert.equal($('#planBuild').disabled,true);assert.equal($('#planBuildWalls').hidden,false,'Rejecting all room labels must offer an explicit walls-only preview');
+$('#planBuildWalls').onclick();assert.equal(result.annotations,undefined);assert.equal(result.roomsReviewed,undefined);assert.equal(result.walls.length,4);
+console.log('PASS: guarded empty stroke, single-room removal/rebuild and all-room rejection with explicit walls-only preview');

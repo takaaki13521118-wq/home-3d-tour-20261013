@@ -1,5 +1,5 @@
-import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261128-rooms';
-import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261128-rooms';
+import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261130-room-edit';
+import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-room-edit';
 import {pdfPlanTokens} from './plan-ocr.mjs?v=20261128-rooms';
 import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs';
 import {readCAD} from './cad-runtime.mjs';
@@ -18,7 +18,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  const status=t=>{$('#planStatus').textContent=t;};
  function buildIssue(wallsOnly=false,automatic=false){
   if(busy&&!automatic||semantic?.busy)return '図面を読み取り中です。完了するまでお待ちください。';
-  if(needsRoomRebuild&&!wallsOnly)return '部屋の輪郭を変更しました。「確認した部屋の輪郭で壁を組み直す」で2Dを再確認・採用してください。';
+  if(needsRoomRebuild&&!wallsOnly)return '部屋の輪郭を変更しました。「確認した部屋の輪郭で壁を組み直す」で2Dを再確認・採用してください。部屋候補を使わず確認する場合は「部屋名なしで3Dを表示」を選べます。';
   if(semantic?.isDrawing)return '部屋の輪郭を指定中です。「輪郭を閉じる」か「輪郭の指定を取り消す」を選んでください。';
   if(topology?.pending)return '壁の組み直しが確認待ちです。「この2D間取りを採用」または「取り消す」を選んでください。';
   if(exclusionPreview)return '線の除外が確認待ちです。「この範囲を除外」または「キャンセル」を選んでください。';
@@ -30,14 +30,14 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   return '';
  }
  function controls(){
-  const locked=busy||!!semantic?.busy;
+  const locked=busy||!!semantic?.busy||!!semantic?.isDrawing;
   const ready=source.width>=8;
   $('#planAutoPreview').disabled=locked||$('#planReadLabels').checked;
   const issue=buildIssue();$('#planBuild').disabled=!!issue;
   $('#planBuildReason').textContent=issue;$('#planBuildReason').hidden=!issue;
   $('#planReviewPending').hidden=!semantic?.pending;$('#planReviewPending').disabled=locked;
-  $('#planBuildWalls').hidden=!semantic?.pending;$('#planBuildWalls').disabled=!!buildIssue(true);
-  $('#planBuildWallsNote').hidden=!semantic?.pending;
+  $('#planBuildWalls').hidden=!(semantic?.pending||needsRoomRebuild);$('#planBuildWalls').disabled=!!buildIssue(true);
+  $('#planBuildWallsNote').hidden=!(semantic?.pending||needsRoomRebuild);$('#planBuildWallsNote').textContent='現在の壁線だけで仮表示します。部屋の輪郭・名前は反映せず、床は四角形になります。候補の編集は保持し、後から続けられます。';
   for(const id of ['planExtent','planDoorSpan','planExclude','planShowOriginal','planQuickCrop','planStrongLines'])$('#'+id).disabled=locked||!ready;
   $('#planShowOriginal').disabled=locked||!ready||fromModel;
   $('#planApplyExclusion').disabled=locked||!exclusionPreview?.removed.length;

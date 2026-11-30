@@ -41,6 +41,14 @@ export function wallsFromRooms(candidates,openings=[]){
  const polygons=candidates.filter(c=>c.state==='accepted'&&c.polygon).map(c=>checkPolygon(c.polygon));
  if(!polygons.length)throw Error('輪郭を確認・採用した部屋がありません。');
  const segments=polygons.flatMap(p=>p.map((a,i)=>({x1:a.x,y1:a.y,x2:p[(i+1)%p.length].x,y2:p[(i+1)%p.length].y,kind:'wall'})));
+ // Conflicting opening types must be resolved explicitly, not by array order.
+ for(let i=0;i<openings.length;i++)for(let j=i+1;j<openings.length;j++){
+  const a=openings[i],b=openings[j];if(a.kind===b.kind)continue;
+  const dx=a.x2-a.x1,dy=a.y2-a.y1,len=Math.hypot(dx,dy);if(!len)continue;
+  const project=(x,y)=>((x-a.x1)*dx+(y-a.y1)*dy)/len;
+  const on=(x,y)=>Math.abs((x-a.x1)*dy-(y-a.y1)*dx)/len<.1;
+  if(on(b.x1,b.y1)&&on(b.x2,b.y2)&&Math.min(len,Math.max(project(b.x1,b.y1),project(b.x2,b.y2)))-Math.max(0,Math.min(project(b.x1,b.y1),project(b.x2,b.y2)))>.1)throw Error('出入口と窓が重なっています。種類と範囲を修正してください。');
+ }
  const out=[],keys=new Set();
  for(const l of segments){const dx=l.x2-l.x1,dy=l.y2-l.y1,len=Math.hypot(dx,dy),point=t=>({x:l.x1+t*dx,y:l.y1+t*dy});
   const projection=a=>((a.x-l.x1)*dx+(a.y-l.y1)*dy)/(len*len),on=a=>Math.abs((a.x-l.x1)*dy-(a.y-l.y1)*dx)/len<.1;
@@ -48,7 +56,17 @@ export function wallsFromRooms(candidates,openings=[]){
   for(const s of [...segments,...openings]){const a={x:s.x1,y:s.y1},b={x:s.x2,y:s.y2};if(!on(a)||!on(b))continue;const lo=Math.max(0,Math.min(projection(a),projection(b))),hi=Math.min(1,Math.max(projection(a),projection(b)));if(hi<=lo)continue;cuts.push(lo,hi);if(s.kind!=='wall')spans.push({lo,hi,kind:s.kind});}
   const ts=[...new Set(cuts)].sort((a,b)=>a-b);for(let i=0;i<ts.length-1;i++){const a=point(ts[i]),b=point(ts[i+1]);if(Math.hypot(a.x-b.x,a.y-b.y)<.1)continue;const mid=(ts[i]+ts[i+1])/2,kind=spans.find(s=>s.lo<=mid&&s.hi>=mid)?.kind??'wall';const key=[a,b].map(p=>p.x.toFixed(3)+','+p.y.toFixed(3)).sort().join('|');if(keys.has(key))continue;keys.add(key);out.push({x1:a.x,y1:a.y,x2:b.x,y2:b.y,kind});}
  }
- for(const o of openings)if(o.kind!=='wall'&&!out.some(l=>l.kind===o.kind&&Math.hypot((l.x1+l.x2-o.x1-o.x2)/2,(l.y1+l.y2-o.y1-o.y2)/2)<1))throw Error('指定済みの出入口・窓が部屋の輪郭から外れています。輪郭または開口位置を修正してください。');
+ // A doorway may be split by another room edge. Compare the union of all
+ // matching intervals, so neither a valid split nor a clipped opening is missed.
+ for(const o of openings){if(o.kind==='wall')continue;
+  const dx=o.x2-o.x1,dy=o.y2-o.y1,len=Math.hypot(dx,dy),spans=[];
+  if(!Number.isFinite(len)||len<.1)throw Error('出入口・窓の幅を確認してください。');
+  const project=(x,y)=>((x-o.x1)*dx+(y-o.y1)*dy)/len;
+  const on=(x,y)=>Math.abs((x-o.x1)*dy-(y-o.y1)*dx)/len<.1;
+  for(const l of out){if(l.kind!==o.kind||!on(l.x1,l.y1)||!on(l.x2,l.y2))continue;const a=project(l.x1,l.y1),b=project(l.x2,l.y2);spans.push([Math.max(0,Math.min(a,b)),Math.min(len,Math.max(a,b))]);}
+  spans.sort((a,b)=>a[0]-b[0]);let covered=0;for(const [lo,hi]of spans){if(lo>covered+.1)break;covered=Math.max(covered,hi);}
+  if(covered<len-.1)throw Error('指定済みの出入口・窓が部屋の輪郭から外れています。輪郭または開口位置を修正してください。');
+ }
  if(out.length>400)throw Error('輪郭が細かすぎます。部屋の角を減らしてください。');return out;
 }
 

@@ -41,3 +41,13 @@ for(let i=0;i<=200;i++){const a=i/200*Math.PI/2,x=Math.round(30+80*Math.cos(a)),
 assert.match(openingSymbolEvidence(arcImage,{x1:30,y1:30,x2:110,y2:30}),/円弧/);assert.equal(openingSymbolEvidence({...arcImage,data:new Uint8ClampedArray(160*160*4).fill(255)},{x1:30,y1:30,x2:110,y2:30}),'壁の切れ目');
 assert(openingCandidates([{x1:100,y1:0,x2:100,y2:100,kind:'wall'},{x1:100,y1:150,x2:100,y2:300,kind:'wall'}],.01,.02).some(o=>o.width===1));
 console.log('PASS: quarter-circle evidence stays tentative and vertical opening dimensions respect calibrated aspect ratio');
+
+// An existing opening can span multiple collinear room edges; preserve its full width.
+const divided=[candidate('左室',rect(10,10,210,410)),candidate('右上',rect(210,10,410,210)),candidate('右下',rect(210,210,410,410))];
+const splitOpening=wallsFromRooms(divided,[door]);
+assert.equal(splitOpening.filter(l=>l.kind==='door').reduce((sum,l)=>sum+Math.hypot(l.x2-l.x1,l.y2-l.y1),0),90);
+// Never accept a clipped opening merely because its midpoint still matches.
+const clippedRoom=candidate('小室',rect(10,190,210,210));
+assert.throws(()=>wallsFromRooms([clippedRoom],[{x1:210,y1:155,x2:210,y2:245,kind:'door'}]),/輪郭から外れ/);
+assert.throws(()=>wallsFromRooms([hall],[door,{...door,kind:'window'}]),/重な/);
+console.log('PASS: split opening coverage, partial opening rejection and conflicting door/window rejection');

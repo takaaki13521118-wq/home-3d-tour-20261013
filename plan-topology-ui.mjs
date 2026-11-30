@@ -1,4 +1,4 @@
-import {openingCandidates,wallsFromRooms,roomConnections} from './plan-topology.mjs?v=20261128-rooms';
+import {openingCandidates,wallsFromRooms,roomConnections} from './plan-topology.mjs?v=20261130-room-edit';
 export function setupTopologyReview({getState,getImage=()=>null,replaceLines,changed}){
  const $=s=>document.querySelector(s);let openings=[],preview=null,signature='',connections=null,selectedOpening=-1;
  const message=t=>{$('#topologyMessage').textContent=t;};
