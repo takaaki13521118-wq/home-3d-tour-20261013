@@ -1,5 +1,6 @@
+import {setupPlanGuide} from './plan-guide.mjs?v=20261130-guidance';
 import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261130-room-edit';
-import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-room-edit';
+import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-guidance';
 import {pdfPlanTokens} from './plan-ocr.mjs?v=20261128-rooms';
 import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs';
 import {readCAD} from './cad-runtime.mjs';
@@ -10,6 +11,7 @@ const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 let pdfModuleRetry=0;
 export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadCAD=readCAD,readOCR,loadPDF=()=>import(PDF_BASE+'build/pdf.mjs'+(pdfModuleRetry?'?retry='+pdfModuleRetry:''))}){
  const $=s=>document.querySelector(s),dialog=$('#planDialog'),canvas=$('#planCanvas'),ctx=canvas.getContext('2d');
+ setupPlanGuide();
  const source=document.createElement('canvas'),sx=source.getContext('2d',{willReadFrequently:true});
  let lines=[],pending=null,pointer=null,pdf=null,pdfTask=null,renderTask=null,epoch=0,busy=false,undo=[],redo=[],hasSource=false,cad=null,cadAbort=null,cadDirty=false,zoom=1,loadingImage=null,imageURL=null,fromModel=false,sourceAspect=null,sourceWall='#e9e4d8',calibration=null,lastBuiltDesign=null,pendingSnapshot=null;
  let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false,selectedPDFPage='';

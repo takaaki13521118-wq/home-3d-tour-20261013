@@ -22,3 +22,11 @@ reset();$('#semanticPolygon').onclick();ui.addPoint({x:60,y:60});$('#semanticRej
 $('#semanticCancelShape').onclick();$('#semanticReject').onclick();assert.equal(ui.candidates()[0].state,'rejected');
 reset();$('#semanticPolygon').onclick();ui.addPoint({x:70,y:70});ui.restore({candidates:structuredClone(candidates),selected:'b'});assert.equal(ui.isDrawing,false);assert.deepEqual(ui.candidates(),candidates);
 console.log('PASS: empty polygon session, draft ownership, cancel/close, reject guard and restored state');
+
+// Spotlight changes overlay styling only, never room geometry or approval.
+reset();const savedCandidates=ui.candidates(),fills=[];
+const ctx={beginPath(){},moveTo(){},lineTo(){},fill(){fills.push(this.fillStyle);},stroke(){},fillText(){},fillRect(){}};
+$('#semanticSpotlight').checked=false;ui.draw(ctx);assert(fills.every(c=>c.endsWith('28')));
+fills.length=0;$('#semanticSpotlight').checked=true;$('#semanticSpotlight').onchange();ui.draw(ctx);assert(fills[0].endsWith('28'));assert(fills[1].endsWith('0a'));assert.deepEqual(ui.candidates(),savedCandidates);
+fills.length=0;$('#semanticList').children[1].onclick();ui.draw(ctx);assert(fills[0].endsWith('0a'));assert(fills[1].endsWith('28'));assert.deepEqual(ui.candidates(),savedCandidates);
+console.log('PASS: selected-room spotlight follows selection without changing geometry or approval');
