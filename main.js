@@ -2,7 +2,7 @@ import {semanticKinds} from './plan-semantic.mjs?v=20261128-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261128-rooms';
 import {shareURL,designFromHash} from './share-codec.mjs?v=20261128-rooms';
 import {setupDesignLibrary} from './design-library-ui.mjs?v=20261128-rooms';
-import {setupPlanImport} from './plan-import.mjs?v=20261128-rooms';
+import {setupPlanImport} from './plan-import.mjs?v=20261130-recovery';
 import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261128-rooms';
 import {findWalkRoute} from './route-core.mjs?v=20261114-route-clear';
 import * as T from 'three';
@@ -214,7 +214,16 @@ $('#verticalLook').onchange=()=>{resetInput();if(!verticalLookEnabled())pitch=RE
 $('#turnAround').onclick=()=>{if(mode!=='inside')return;resetInput();yaw+=Math.PI;pitch=REST_PITCH;indoorLook();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInput();});
 
-if(location.hash.startsWith('#design=')||location.hash.startsWith('#plan=')){try{const d=designFromHash(location.hash);fillDesign(d);preserveSharedHash=true;buildDesign(d);}catch(e){showToast('共有モデルを読み込めませんでした。');}finally{preserveSharedHash=false;}}
+function readSharedLocation(initial=false){
+ const hash=location.hash;if(hash&&!hash.startsWith('#design=')&&!hash.startsWith('#plan='))return;
+ if(initial&&!hash)return;
+ if(planDialogOpen){window.history?.replaceState(null,'',shareURL(location.href,custom?.d));showToast('編集中の画面を閉じてから、共有リンクを開き直してください。表示中の案と編集内容は保持しています。');return;}
+ try{const d=designFromHash(hash);if(d){fillDesign(d);preserveSharedHash=true;buildDesign(d);}else restoreOriginal();}
+ catch(e){window.history?.replaceState(null,'',shareURL(location.href,custom?.d));showToast('共有モデルを読み込めませんでした。元の模型を表示しています。');}
+ finally{preserveSharedHash=false;}
+}
+window.addEventListener('hashchange',()=>readSharedLocation());
+readSharedLocation(true);
 
 setupPlanImport({getDesign:()=>custom?.d,onBuild:(d,{automatic=false}={})=>{buildDesign(d);showToast(automatic?'概略3Dを自動生成しました。メニューから壁線・実寸を確認できます。':'図面から3Dモデルを更新しました');},onOpen:()=>{planDialogOpen=true;resetInput();orbit.enabled=false;},onClose:()=>{planDialogOpen=false;resetInput();orbit.enabled=mode!=='inside';}});
 

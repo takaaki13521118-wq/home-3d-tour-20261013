@@ -12,7 +12,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  const $=s=>document.querySelector(s),dialog=$('#planDialog'),canvas=$('#planCanvas'),ctx=canvas.getContext('2d');
  const source=document.createElement('canvas'),sx=source.getContext('2d',{willReadFrequently:true});
  let lines=[],pending=null,pointer=null,pdf=null,pdfTask=null,renderTask=null,epoch=0,busy=false,undo=[],redo=[],hasSource=false,cad=null,cadAbort=null,cadDirty=false,zoom=1,loadingImage=null,imageURL=null,fromModel=false,sourceAspect=null,sourceWall='#e9e4d8',calibration=null,lastBuiltDesign=null,pendingSnapshot=null;
- let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false;
+ let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false,selectedPDFPage='';
  const outlineSignature=()=>JSON.stringify((semantic?.candidates()??[]).filter(c=>c.state!=='rejected'&&c.polygon).map(c=>c.polygon));
  let exclusions=[],exclusionPreview=null,semantic,topology;
  const status=t=>{$('#planStatus').textContent=t;};
@@ -57,13 +57,13 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   $('#planZoomValue').textContent=`${Math.round(zoom*100)}%`;controls();
  }
  const savedFields=['planName','planWidth','planHeight','planThickness','planRoof','planKnownLength','planThreshold','planMinLength','planThinLines','planExtentWidth','planExtentDepth','cadUnit','cadScale'];
- function snapshotEditor(){return {roomsReviewed,needsRoomRebuild,semantic:semantic.snapshot(),width:source.width,height:source.height,pixels:source.width>=8?sx.getImageData(0,0,source.width,source.height):null,lines:structuredClone(lines),exclusions:structuredClone(exclusions),undo:[...undo],redo:[...redo],calibration:calibration&&{...calibration},hasSource,cad,cadDirty,fromModel,sourceAspect,sourceWall,pdf,pdfTask,zoom,fields:Object.fromEntries(savedFields.map(id=>[id,$('#'+id).type==='checkbox'?$('#'+id).checked:$('#'+id).value])),sourceInfo:$('#planSourceInfo').textContent,cadHidden:$('#cadOptions').hidden,pageHidden:$('#planPageRow').hidden,pageOptions:[...$('#planPage').children].map(o=>({value:o.value,text:o.textContent})),pageValue:$('#planPage').value};}
- function restoreEditor(s){if(!s)return;roomsReviewed=!!s.roomsReviewed;needsRoomRebuild=!!s.needsRoomRebuild;source.width=s.width;source.height=s.height;semantic.restore(s.semantic);reviewedPolygons=outlineSignature();if(s.pixels)sx.putImageData(s.pixels,0,0);lines=s.lines;exclusions=s.exclusions;exclusionPreview=null;undo=s.undo;redo=s.redo;calibration=s.calibration;hasSource=s.hasSource;cad=s.cad;cadDirty=s.cadDirty;fromModel=s.fromModel;sourceAspect=s.sourceAspect;sourceWall=s.sourceWall;pdf=s.pdf;pdfTask=s.pdfTask;for(const [id,value] of Object.entries(s.fields)){const el=$('#'+id);if(el.type==='checkbox')el.checked=value;else el.value=value;}$('#planSourceInfo').textContent=s.sourceInfo;$('#cadOptions').hidden=s.cadHidden;$('#planPageRow').hidden=s.pageHidden;$('#planPage').replaceChildren();for(const o of s.pageOptions){const option=document.createElement('option');option.value=o.value;option.textContent=o.text;$('#planPage').append(option);}$('#planPage').value=s.pageValue;setZoom(s.zoom);draw();}
+ function snapshotEditor(){return {selectedPDFPage,roomsReviewed,needsRoomRebuild,semantic:semantic.snapshot(),width:source.width,height:source.height,pixels:source.width>=8?sx.getImageData(0,0,source.width,source.height):null,lines:structuredClone(lines),exclusions:structuredClone(exclusions),undo:[...undo],redo:[...redo],calibration:calibration&&{...calibration},hasSource,cad,cadDirty,fromModel,sourceAspect,sourceWall,pdf,pdfTask,zoom,fields:Object.fromEntries(savedFields.map(id=>[id,$('#'+id).type==='checkbox'?$('#'+id).checked:$('#'+id).value])),sourceInfo:$('#planSourceInfo').textContent,cadHidden:$('#cadOptions').hidden,pageHidden:$('#planPageRow').hidden,pageOptions:[...$('#planPage').children].map(o=>({value:o.value,text:o.textContent})),pageValue:$('#planPage').value};}
+ function restoreEditor(s){if(!s)return;selectedPDFPage=s.selectedPDFPage||'';roomsReviewed=!!s.roomsReviewed;needsRoomRebuild=!!s.needsRoomRebuild;source.width=s.width;source.height=s.height;semantic.restore(s.semantic);reviewedPolygons=outlineSignature();if(s.pixels)sx.putImageData(s.pixels,0,0);lines=s.lines;exclusions=s.exclusions;exclusionPreview=null;undo=s.undo;redo=s.redo;calibration=s.calibration;hasSource=s.hasSource;cad=s.cad;cadDirty=s.cadDirty;fromModel=s.fromModel;sourceAspect=s.sourceAspect;sourceWall=s.sourceWall;pdf=s.pdf;pdfTask=s.pdfTask;for(const [id,value] of Object.entries(s.fields)){const el=$('#'+id);if(el.type==='checkbox')el.checked=value;else el.value=value;}$('#planSourceInfo').textContent=s.sourceInfo;$('#cadOptions').hidden=s.cadHidden;$('#planPageRow').hidden=s.pageHidden;$('#planPage').replaceChildren();for(const o of s.pageOptions){const option=document.createElement('option');option.value=o.value;option.textContent=o.text;$('#planPage').append(option);}$('#planPage').value=s.pageValue;setZoom(s.zoom);draw();}
  function cancelRead(){
   if(!busy)return;
   ++epoch;cadAbort?.abort();cadAbort=null;
   renderTask?.cancel();renderTask=null;const task=pdfTask;pdfTask=null;pdf=null;
-  Promise.resolve(task?.destroy()).catch(()=>{});
+  if(task&&task!==pendingSnapshot?.pdfTask)Promise.resolve(task.destroy()).catch(()=>{});
   if(loadingImage)loadingImage.src='';loadingImage=null;if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;
   if(pendingSnapshot){restoreEditor(pendingSnapshot);pendingSnapshot=null;}else{clearEdits();source.width=source.height=1;$('#planPageRow').hidden=true;draw();}setBusy(false);
   status('図面の読み取りを中止しました。もう一度ファイルを選べます。');
@@ -134,7 +134,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    cad=null;cadDirty=false;cadAbort=null;fromModel=true;hasSource=true;sourceAspect=snapshot.design.depth/snapshot.design.width;sourceWall=snapshot.design.wall;
    $('#cadOptions').hidden=true;$('#planPageRow').hidden=true;clearEdits();safeTool();
    source.width=snapshot.pixelWidth;source.height=snapshot.pixelHeight;sx.fillStyle='white';sx.fillRect(0,0,source.width,source.height);lines=snapshot.lines;
-   semantic.loadAnnotations(snapshot.design.annotations);roomsReviewed=!!snapshot.design.roomsReviewed;needsRoomRebuild=false;reviewedPolygons=outlineSignature();
+   lastBuiltDesign=JSON.stringify(snapshot.design);selectedPDFPage='';semantic.loadAnnotations(snapshot.design.annotations);roomsReviewed=!!snapshot.design.roomsReviewed;needsRoomRebuild=false;reviewedPolygons=outlineSignature();
    for(const [id,key]of Object.entries({planName:'name',planWidth:'width',planHeight:'height',planThickness:'thickness',planRoof:'roof'}))$('#'+id).value=String(snapshot.design[key]);
    $('#planSourceInfo').textContent=`編集中：${snapshot.design.name||'名前なし'} の3Dの壁（原図の画像は含みません）`;
    setZoom(1);draw();status('表示中の3Dから壁・窓・出入口を読み込みました。修正後に「修正を反映して3Dを表示」を押してください。保存済みの案は上書きしません。');
@@ -150,13 +150,34 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  }
  async function renderPage({auto=false,unconfirmed=false}={}){
   const pageNumber=+$('#planPage').value;if(!pdf||!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)return;
-  const id=++epoch;setBusy(true);clearEdits();draw();status('PDFのページを読み込んでいます…');
-  try{const page=await pdf.getPage(pageNumber);if(id!==epoch)return;const view=page.getViewport({scale:1});const viewport=page.getViewport({scale:Math.min(2,1200/Math.max(view.width,view.height))});source.width=Math.ceil(viewport.width);source.height=Math.ceil(viewport.height);renderTask=page.render({canvasContext:sx,viewport,background:'#ffffff'});await renderTask.promise;if(id!==epoch)return;renderTask=null;clearEdits();setZoom(1);detect();try{semantic.setPDF(await pdfPlanTokens(page,viewport));}catch{semantic.setPDF([]);}if(id!==epoch)return;setBusy(false);if($('#planReadLabels').checked)await semantic.analyze();if(id!==epoch)return;if(auto)buildPreview(true);else status(unconfirmed?'平面図と判定できませんでした。赤い壁線と実寸を確認してから「修正を反映して3Dを表示」を押してください。':`${pageNumber}ページ目を表示しました。赤い壁線と実寸を確認してから「修正を反映して3Dを表示」を押してください。`);}catch(e){if(id===epoch){clearEdits();draw();status('PDFを表示できませんでした。通信を確認して再度選ぶか、ページを読み込み直してください。');return false;}}finally{if(id===epoch)setBusy(false);}
+  const id=++epoch;setBusy(true);status('PDFのページを読み込んでいます…');
+  try{
+   const page=await pdf.getPage(pageNumber);if(id!==epoch)return;
+   const view=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(2,1200/Math.max(view.width,view.height))});
+   // Render off-screen: a cancelled task must never overwrite a restored source.
+   const pageCanvas=document.createElement('canvas');pageCanvas.width=Math.ceil(viewport.width);pageCanvas.height=Math.ceil(viewport.height);
+   renderTask=page.render({canvasContext:pageCanvas.getContext('2d'),viewport,background:'#ffffff'});await renderTask.promise;if(id!==epoch)return;renderTask=null;
+   let tokens=[];try{tokens=await pdfPlanTokens(page,viewport);}catch{}if(id!==epoch)return;
+   clearEdits();source.width=pageCanvas.width;source.height=pageCanvas.height;sx.drawImage(pageCanvas,0,0);sourceAspect=null;$('#planWidth').value='10';safeTool();setZoom(1);detect();semantic.setPDF(tokens);selectedPDFPage=String(pageNumber);
+   setBusy(false);if($('#planReadLabels').checked)await semantic.analyze();if(id!==epoch)return;
+   if(auto)buildPreview(true);else status(unconfirmed?'平面図と判定できませんでした。赤い壁線と実寸を確認してから「修正を反映して3Dを表示」を押してください。':`${pageNumber}ページ目を表示しました。このページの実寸を設定し、赤い壁線を確認してから「修正を反映して3Dを表示」を押してください。`);
+   return true;
+  }catch(e){if(id===epoch){renderTask=null;status('PDFを表示できませんでした。通信を確認して再度選ぶか、ページを読み込み直してください。');return false;}}finally{if(id===epoch)setBusy(false);}
+ }
+ async function changePage(){
+  const requested=$('#planPage').value;
+  if(busy||semantic.busy||requested===selectedPDFPage){$('#planPage').value=selectedPDFPage;return;}
+  if(source.width>=8&&!window.confirm('別のページに切り替えると、現在のページの壁・部屋・実寸の編集を置き換えます。続けますか？')){$('#planPage').value=selectedPDFPage;return;}
+  const previous=snapshotEditor();previous.pageValue=selectedPDFPage;pendingSnapshot=previous;
+  const ok=await renderPage();
+  if(pendingSnapshot!==previous)return; // Closed or superseded while rendering.
+  pendingSnapshot=null;
+  if(ok!==true){restoreEditor(previous);status('ページを読み込めませんでした。元のページと壁・部屋・実寸の編集を保持しました。通信を確認して再度ページを選んでください。');}
  }
  async function load(file){
   if(!file)return;if(file.size>25*1024*1024){status('25MB以下のPDF・画像・CADを選んでください。');return;}
   if(hasSource&&source.width>=8&&!window.confirm('現在の図面の編集を新しいファイルに置き換えます。続けますか？'))return;
-  const previous=snapshotEditor();pendingSnapshot=previous;const previousTask=pdfTask;
+  const previous=snapshotEditor();pendingSnapshot=previous;const previousTask=pdfTask;selectedPDFPage='';
   cadAbort?.abort();cadAbort=null;cad=null;cadDirty=false;fromModel=false;sourceAspect=null;sourceWall='#e9e4d8';$('#planSourceInfo').textContent='編集中の図面：'+file.name;$('#cadOptions').hidden=true;const id=++epoch;setBusy(true);if(hasSource)$('#planWidth').value='10';hasSource=true;clearEdits();safeTool();source.width=source.height=1;setZoom(1);sx.fillStyle='white';sx.fillRect(0,0,1,1);draw();$('#planName').value=file.name.replace(/\.[^.]+$/,'').slice(0,40);$('#planPageRow').hidden=true;status('図面を読み込んでいます…');
   try{
    renderTask?.cancel();renderTask=null;pdfTask=null;pdf=null;
@@ -219,7 +240,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  canvas.addEventListener('pointerup',e=>{if(e.pointerId!==pointer?.id)return;const start=pointer;pointer=null;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>12)return;try{applyPoint(point(e));}catch(err){pending=null;draw();status(err.message);}});
  canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null;draw();});
  canvas.addEventListener('lostpointercapture',()=>{pointer=null;});
- $('#planFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';await load(file);};$('#planPage').onchange=()=>renderPage({auto:false});
+ $('#planFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';await load(file);};$('#planPage').onchange=changePage;
  $('#planDetect').onclick=()=>{if(busy)return;try{detect();}catch(e){status(e.message);}};
  $('#planQuickCrop').onclick=()=>{$('#planTool').value='crop';$('#planTool').onchange();status('建物だけを囲むように、図面の左上と右下を順にタップしてください。');$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});};
  $('#planStrongLines').onclick=()=>{if(busy||source.width<8)return;try{const candidate=detectWalls(sx.getImageData(0,0,source.width,source.height),{threshold:+$('#planThreshold').value,minLength:+$('#planMinLength').value,merge:Math.max(2,Math.min(source.width,source.height)*.012),minStroke:4});if(!candidate.length){status('太い線が見つかりません。元の赤い線を保持しました。');return;}history();roomsReviewed=false;lines=exclude(candidate,exclusions).lines;pending=null;exclusionPreview=null;draw();status(`線幅で ${lines.length} 本に絞りました。壁を認識した結果ではありません。家具が残ったり、必要な壁が消えたりするため、原図と照合してください。「戻す」で元に戻せます。`);}catch(e){status(e.message);}};
@@ -238,6 +259,6 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  $('#planReadLabels').onchange=controls;$('#planBuild').onclick=()=>buildPreview(false);
  $('#planBuildWalls').onclick=()=>buildPreview(false,true);
  $('#planReviewPending').onclick=()=>semantic.reviewPending();
- $('#openPlanImport').onclick=()=>{const current=getDesign();if(current?.version===2&&lastBuiltDesign&&JSON.stringify(current)!==lastBuiltDesign){editCurrentModel();return;}safeTool();draw();onOpen();dialog.showModal();};$('#closePlanImport').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{semantic.cancel();cancelRead();pending=null;pointer=null;exclusionPreview=null;onClose();});
+ $('#openPlanImport').onclick=()=>{const current=getDesign();if(current?.version===2&&(lastBuiltDesign?JSON.stringify(current)!==lastBuiltDesign:!hasSource)){editCurrentModel();return;}safeTool();draw();onOpen();dialog.showModal();};$('#closePlanImport').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{semantic.cancel();cancelRead();pending=null;pointer=null;exclusionPreview=null;onClose();});
  source.width=source.height=1;sx.fillStyle='white';sx.fillRect(0,0,1,1);safeTool();draw();setZoom(1);
 }

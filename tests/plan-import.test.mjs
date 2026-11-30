@@ -241,3 +241,32 @@ $('#openPlanImport').onclick();$('#semanticRect').onclick();click(30,30);click(2
 assert.equal($('#planBuild').disabled,true);assert.match($('#planBuildReason').textContent,/輪郭を変更/);
 $('#topologyRebuild').onclick();$('#topologyApply').onclick();assert.equal($('#planBuild').disabled,false);$('#planBuild').onclick();assert.equal(result.roomsReviewed,true);
 console.log('PASS: changing a reviewed outline requires rebuilding walls before 3D, preventing mismatched floor and wall geometry');
+
+// Previously untested: changing pages within an edited PDF must be transactional.
+currentDesign=null;$('#planReadLabels').checked=false;$('#planAutoPreview').checked=false;
+let pageFailure=false,pageWait=null,releasePage,destroyPageDocument=0;
+pdfLib.getDocument=()=>({destroy:async()=>{destroyPageDocument++;},promise:Promise.resolve({numPages:2,getPage:async n=>({getTextContent:async()=>({items:[{str:n===1?'平面図':'別の平面図'}]}),getViewport:()=>({width:240,height:180}),render({canvasContext}){return {promise:(async()=>{if(pageWait)await new Promise(r=>releasePage=r);if(pageFailure)throw Error('Page download failed');canvasContext.drawImage({data:pixels()});})(),cancel(){}};}})})});
+await $('#planFile').onchange({target:{files:[pdf],value:'file'}});
+$('#planTool').value='wall';click(120,24);click(120,155);
+$('#planTool').value='scale';click(20,20);click(220,20);$('#planKnownLength').value='8';$('#planKnownLength').handlers.input();
+const editedPageCount=$('#planCount').textContent,editedPageWidth=$('#planWidth').value;
+window.confirm=()=>false;$('#planPage').value='2';await $('#planPage').onchange();
+assert.equal($('#planPage').value,'1','Cancelling page change must restore the selected page');assert.equal($('#planCount').textContent,editedPageCount);assert.equal($('#planWidth').value,editedPageWidth);
+window.confirm=()=>true;pageFailure=true;$('#planPage').value='2';await $('#planPage').onchange();
+assert.equal($('#planPage').value,'1');assert.equal($('#planCount').textContent,editedPageCount);assert.equal($('#planWidth').value,editedPageWidth);assert.match($('#planStatus').textContent,/保持/);
+pageFailure=false;pageWait=true;$('#planPage').value='2';const pendingPageChange=$('#planPage').onchange();await tick();$('#closePlanImport').onclick();releasePage();await pendingPageChange;
+assert.equal(destroyPageDocument,0,'Cancelling a page render must not destroy the previous PDF document');
+$('#openPlanImport').onclick();assert.equal($('#planPage').value,'1');assert.equal($('#planCount').textContent,editedPageCount);assert.equal($('#planWidth').value,editedPageWidth);
+pageWait=null;$('#planPage').value='2';await $('#planPage').onchange();assert.equal($('#planPage').value,'2');assert.match($('#planCount').textContent,/4 本/);assert.equal(+$('#planWidth').value,10,'Another page needs its own calibration');
+$('#planBuild').onclick();assert.equal(result.width,10);assert.equal(result.depth,7.5);
+console.log('PASS: PDF page replacement confirmation, failure/cancellation rollback, retry and independent calibration');
+
+// Opening a saved/shared model before any import must populate the editor.
+const savedModel=structuredClone(result);savedModel.name='初回の保存案';currentDesign=savedModel;
+elements.clear();for(const [id,value]of Object.entries({planWidth:'10',planHeight:'2.6',planThickness:'.12',planRoof:'none',planThreshold:'155',planMinLength:'24',planKnownLength:'5'}))$('#'+id).value=value;
+setupPlanImport({getDesign:()=>currentDesign,onBuild:d=>result=validateDesign(d),onOpen(){},onClose(){},readOCR:async()=>[]});
+$('#openPlanImport').onclick();assert.match($('#planSourceInfo').textContent,/初回の保存案/);assert.equal($('#planBuild').disabled,false);
+$('#planTool').value='wall';click(120,24);click(120,155);const savedDraftCount=$('#planCount').textContent;
+$('#closePlanImport').onclick();$('#openPlanImport').onclick();assert.equal($('#planCount').textContent,savedDraftCount,'Reopening the same model must retain its unbuilt edits');
+currentDesign={...savedModel,name:'別の保存案',walls:savedModel.walls.slice(0,3)};$('#closePlanImport').onclick();$('#openPlanImport').onclick();assert.match($('#planSourceInfo').textContent,/別の保存案/);assert.match($('#planCount').textContent,/3 本/);
+console.log('PASS: first-use saved/shared model editor, draft reopen and switching saved models');
