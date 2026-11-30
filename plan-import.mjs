@@ -14,7 +14,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  setupPlanGuide();
  const source=document.createElement('canvas'),sx=source.getContext('2d',{willReadFrequently:true});
  let lines=[],pending=null,pointer=null,pdf=null,pdfTask=null,renderTask=null,epoch=0,busy=false,undo=[],redo=[],hasSource=false,cad=null,cadAbort=null,cadDirty=false,zoom=1,loadingImage=null,imageURL=null,fromModel=false,sourceAspect=null,sourceWall='#e9e4d8',calibration=null,lastBuiltDesign=null,pendingSnapshot=null;
- let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false,selectedPDFPage='';
+ let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false,selectedPDFPage='',hasPhysicalScale=false;
  const outlineSignature=()=>JSON.stringify((semantic?.candidates()??[]).filter(c=>c.state!=='rejected'&&c.polygon).map(c=>c.polygon));
  let exclusions=[],exclusionPreview=null,semantic,topology;
  const status=t=>{$('#planStatus').textContent=t;};
@@ -59,8 +59,8 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   $('#planZoomValue').textContent=`${Math.round(zoom*100)}%`;controls();
  }
  const savedFields=['planName','planWidth','planHeight','planThickness','planRoof','planKnownLength','planThreshold','planMinLength','planThinLines','planExtentWidth','planExtentDepth','cadUnit','cadScale'];
- function snapshotEditor(){return {selectedPDFPage,roomsReviewed,needsRoomRebuild,semantic:semantic.snapshot(),width:source.width,height:source.height,pixels:source.width>=8?sx.getImageData(0,0,source.width,source.height):null,lines:structuredClone(lines),exclusions:structuredClone(exclusions),undo:[...undo],redo:[...redo],calibration:calibration&&{...calibration},hasSource,cad,cadDirty,fromModel,sourceAspect,sourceWall,pdf,pdfTask,zoom,fields:Object.fromEntries(savedFields.map(id=>[id,$('#'+id).type==='checkbox'?$('#'+id).checked:$('#'+id).value])),sourceInfo:$('#planSourceInfo').textContent,cadHidden:$('#cadOptions').hidden,pageHidden:$('#planPageRow').hidden,pageOptions:[...$('#planPage').children].map(o=>({value:o.value,text:o.textContent})),pageValue:$('#planPage').value};}
- function restoreEditor(s){if(!s)return;selectedPDFPage=s.selectedPDFPage||'';roomsReviewed=!!s.roomsReviewed;needsRoomRebuild=!!s.needsRoomRebuild;source.width=s.width;source.height=s.height;semantic.restore(s.semantic);reviewedPolygons=outlineSignature();if(s.pixels)sx.putImageData(s.pixels,0,0);lines=s.lines;exclusions=s.exclusions;exclusionPreview=null;undo=s.undo;redo=s.redo;calibration=s.calibration;hasSource=s.hasSource;cad=s.cad;cadDirty=s.cadDirty;fromModel=s.fromModel;sourceAspect=s.sourceAspect;sourceWall=s.sourceWall;pdf=s.pdf;pdfTask=s.pdfTask;for(const [id,value] of Object.entries(s.fields)){const el=$('#'+id);if(el.type==='checkbox')el.checked=value;else el.value=value;}$('#planSourceInfo').textContent=s.sourceInfo;$('#cadOptions').hidden=s.cadHidden;$('#planPageRow').hidden=s.pageHidden;$('#planPage').replaceChildren();for(const o of s.pageOptions){const option=document.createElement('option');option.value=o.value;option.textContent=o.text;$('#planPage').append(option);}$('#planPage').value=s.pageValue;setZoom(s.zoom);draw();}
+ function snapshotEditor(){return {hasPhysicalScale,selectedPDFPage,roomsReviewed,needsRoomRebuild,semantic:semantic.snapshot(),width:source.width,height:source.height,pixels:source.width>=8?sx.getImageData(0,0,source.width,source.height):null,lines:structuredClone(lines),exclusions:structuredClone(exclusions),undo:[...undo],redo:[...redo],calibration:calibration&&{...calibration},hasSource,cad,cadDirty,fromModel,sourceAspect,sourceWall,pdf,pdfTask,zoom,fields:Object.fromEntries(savedFields.map(id=>[id,$('#'+id).type==='checkbox'?$('#'+id).checked:$('#'+id).value])),sourceInfo:$('#planSourceInfo').textContent,cadHidden:$('#cadOptions').hidden,pageHidden:$('#planPageRow').hidden,pageOptions:[...$('#planPage').children].map(o=>({value:o.value,text:o.textContent})),pageValue:$('#planPage').value};}
+ function restoreEditor(s){if(!s)return;hasPhysicalScale=!!s.hasPhysicalScale;selectedPDFPage=s.selectedPDFPage||'';roomsReviewed=!!s.roomsReviewed;needsRoomRebuild=!!s.needsRoomRebuild;source.width=s.width;source.height=s.height;semantic.restore(s.semantic);reviewedPolygons=outlineSignature();if(s.pixels)sx.putImageData(s.pixels,0,0);lines=s.lines;exclusions=s.exclusions;exclusionPreview=null;undo=s.undo;redo=s.redo;calibration=s.calibration;hasSource=s.hasSource;cad=s.cad;cadDirty=s.cadDirty;fromModel=s.fromModel;sourceAspect=s.sourceAspect;sourceWall=s.sourceWall;pdf=s.pdf;pdfTask=s.pdfTask;for(const [id,value] of Object.entries(s.fields)){const el=$('#'+id);if(el.type==='checkbox')el.checked=value;else el.value=value;}$('#planSourceInfo').textContent=s.sourceInfo;$('#cadOptions').hidden=s.cadHidden;$('#planPageRow').hidden=s.pageHidden;$('#planPage').replaceChildren();for(const o of s.pageOptions){const option=document.createElement('option');option.value=o.value;option.textContent=o.text;$('#planPage').append(option);}$('#planPage').value=s.pageValue;setZoom(s.zoom);draw();}
  function cancelRead(){
   if(!busy)return;
   ++epoch;cadAbort?.abort();cadAbort=null;
@@ -83,8 +83,8 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   for(const l of topology?.preview??exclusionPreview?.lines??lines){ctx.strokeStyle=l.kind==='door'?'#d07a13':l.kind==='window'?'#2283b4':'#e13447';ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();}
   if(exclusionPreview){ctx.strokeStyle='#727b81';for(const l of exclusionPreview.removed){ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();}}
   for(const r of [...exclusions,...(exclusionPreview?[exclusionPreview.rect]:[])]){ctx.strokeStyle='#94631b';ctx.beginPath();ctx.moveTo(r.left,r.top);ctx.lineTo(r.right,r.top);ctx.lineTo(r.right,r.bottom);ctx.lineTo(r.left,r.bottom);ctx.lineTo(r.left,r.top);ctx.stroke();}
-  }
   topology?.draw(ctx);
+  }
   if(pending){ctx.fillStyle='#305cda';ctx.beginPath();ctx.arc(pending.x,pending.y,6,0,Math.PI*2);ctx.fill();}
   $('#planCount').textContent=`検出・編集済み：${lines.length} 本（赤：壁／橙：出入口／青：窓）${pending?' ／ 1点目を選択しました。もう一方の点をタップしてください。':''}`;
   $('#planReviewTools').hidden=fromModel||!!cad||!rasterReviewNeeded(lines);
@@ -94,13 +94,13 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   const width=+$('#planWidth').value,depth=width*(sourceAspect??source.height/source.width);$('#planDimensions').textContent=source.width>=8&&Number.isFinite(width)&&Number.isFinite(depth)?`図面全体：幅 ${width.toFixed(3)} m × 奥行 ${depth.toFixed(3)} m`:'';
   controls();semantic?.render();
  }
- function clearEdits(){roomsReviewed=false;needsRoomRebuild=false;reviewedPolygons='';topology?.reset();semantic?.reset();lines=[];undo=[];redo=[];pending=null;pointer=null;calibration=null;exclusions=[];exclusionPreview=null;$('#planShowOriginal').checked=false;}
+ function clearEdits(){hasPhysicalScale=false;roomsReviewed=false;needsRoomRebuild=false;reviewedPolygons='';topology?.reset();semantic?.reset();lines=[];undo=[];redo=[];pending=null;pointer=null;calibration=null;exclusions=[];exclusionPreview=null;$('#planShowOriginal').checked=false;}
  function safeTool(){pending=null;pointer=null;exclusionPreview=null;$('#planTool').value='pan';canvas.style.touchAction='pan-x pan-y';canvas.style.cursor='grab';}
  function applyCalibration(){
   if(!calibration)return;
   const metres=+$('#planKnownLength').value,width=metres/calibration.unitLength;
   if(!Number.isFinite(metres)||metres<.1||metres>60||!Number.isFinite(width)||width<1||width>60){status('既知の長さは0.1〜60m、計算後の図面幅は1〜60mにしてください。');controls();return;}
-  $('#planWidth').value=width.toFixed(3);draw();status(`選んだ2点の間を ${metres} m として、図面全体の幅を ${width.toFixed(3)} m に設定しました。`);
+  hasPhysicalScale=true;$('#planWidth').value=width.toFixed(3);draw();status(`選んだ2点の間を ${metres} m として、図面全体の幅を ${width.toFixed(3)} m に設定しました。`);
  }
  function detect(){
   if(fromModel){status('この編集は3Dの壁を直接扱います。再解析は不要です。');return;}
@@ -115,7 +115,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    source.width=preview.width;source.height=preview.height;sx.fillStyle='white';sx.fillRect(0,0,source.width,source.height);
    sx.lineWidth=1;sx.strokeStyle='#777';for(const l of preview.lines){sx.beginPath();sx.moveTo(l.x1,l.y1);sx.lineTo(l.x2,l.y2);sx.stroke();}
    clearEdits();lines=preview.lines;cadDirty=false;
-   $('#planWidth').value=preview.worldWidth===null?'10':preview.worldWidth.toFixed(3);
+   hasPhysicalScale=preview.worldWidth!==null;$('#planWidth').value=preview.worldWidth===null?'10':preview.worldWidth.toFixed(3);
    draw();status('CADの直線を取り込みました。赤い線・縮尺・横幅を確認し「修正を反映して3Dを表示」を押してください。'+(preview.worldWidth===null?'単位が不明のため横幅10mは仮の値です。2点で実寸を指定してください。':''));
   }catch(e){clearEdits();draw();status(e.message);}
  }
@@ -134,7 +134,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    const snapshot=planEditorSnapshot(getDesign());cancelRead();++epoch;
    const task=pdfTask;pdfTask=null;pdf=null;Promise.resolve(task?.destroy()).catch(()=>{});
    cad=null;cadDirty=false;cadAbort=null;fromModel=true;hasSource=true;sourceAspect=snapshot.design.depth/snapshot.design.width;sourceWall=snapshot.design.wall;
-   $('#cadOptions').hidden=true;$('#planPageRow').hidden=true;clearEdits();safeTool();
+   $('#cadOptions').hidden=true;$('#planPageRow').hidden=true;clearEdits();hasPhysicalScale=true;safeTool();
    source.width=snapshot.pixelWidth;source.height=snapshot.pixelHeight;sx.fillStyle='white';sx.fillRect(0,0,source.width,source.height);lines=snapshot.lines;
    lastBuiltDesign=JSON.stringify(snapshot.design);selectedPDFPage='';semantic.loadAnnotations(snapshot.design.annotations);roomsReviewed=!!snapshot.design.roomsReviewed;needsRoomRebuild=false;reviewedPolygons=outlineSignature();
    for(const [id,key]of Object.entries({planName:'name',planWidth:'width',planHeight:'height',planThickness:'thickness',planRoof:'roof'}))$('#'+id).value=String(snapshot.design[key]);
@@ -223,7 +223,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    if(tool==='crop'||tool==='extent'){
     const x=Math.floor(Math.min(a.x,p.x)),y=Math.floor(Math.min(a.y,p.y)),w=Math.floor(Math.abs(a.x-p.x)),h=Math.floor(Math.abs(a.y-p.y));if(w<30||h<30)throw Error('切り抜く範囲を広げてください。');
     const extentWidth=+$('#planExtentWidth').value,extentDepth=+$('#planExtentDepth').value;if(tool==='extent'&&(!Number.isFinite(extentWidth)||!Number.isFinite(extentDepth)||extentWidth<1||extentWidth>60||extentDepth<1||extentDepth>60))throw Error('建物の幅・奥行を1〜60mで入力してください。');
-    const semantics=semantic.snapshot();const pixels=sx.getImageData(x,y,w,h);const previousWidth=source.width,previousHeight=source.height,keepScale=!!cad||fromModel||!!calibration;if(sourceAspect!==null)sourceAspect*=h/previousHeight*previousWidth/w;source.width=w;source.height=h;sx.putImageData(pixels,0,0);$('#planWidth').value=(+$('#planWidth').value*(keepScale?w/previousWidth:1)).toFixed(3);const cropped=clipCADLines(lines,x,y,w,h),croppedExclusions=cropReviewRegions(exclusions,x,y,w,h);clearEdits();semantic.restore(semantics);semantic.crop(x,y,w,h);if(tool==='extent'){$('#planWidth').value=String(extentWidth);sourceAspect=extentDepth/extentWidth;}lines=cropped;exclusions=croppedExclusions;safeTool();draw();status('編集した壁・開口部・除外範囲を保持して切り抜きました。'+(rasterReviewNeeded(lines)&&!cad&&!fromModel?'まだ線が多いため「線幅で絞る」を試し、赤い線を確認してください。':'赤い壁線と図面の横幅を実寸に合わせてください。')+'元に戻すには元の図面か表示中の3Dから読み直してください。');return;
+    const semantics=semantic.snapshot();const pixels=sx.getImageData(x,y,w,h);const previousWidth=source.width,previousHeight=source.height,keepScale=hasPhysicalScale;if(sourceAspect!==null)sourceAspect*=h/previousHeight*previousWidth/w;source.width=w;source.height=h;sx.putImageData(pixels,0,0);$('#planWidth').value=(+$('#planWidth').value*(keepScale?w/previousWidth:1)).toFixed(3);const cropped=clipCADLines(lines,x,y,w,h),croppedExclusions=cropReviewRegions(exclusions,x,y,w,h);clearEdits();hasPhysicalScale=keepScale;semantic.restore(semantics);semantic.crop(x,y,w,h);if(tool==='extent'){hasPhysicalScale=true;$('#planWidth').value=String(extentWidth);sourceAspect=extentDepth/extentWidth;}lines=cropped;exclusions=croppedExclusions;safeTool();draw();status('編集した壁・開口部・除外範囲を保持して切り抜きました。'+(rasterReviewNeeded(lines)&&!cad&&!fromModel?'まだ線が多いため「線幅で絞る」を試し、赤い線を確認してください。':'赤い壁線と図面の横幅を実寸に合わせてください。')+'元に戻すには元の図面か表示中の3Dから読み直してください。');return;
    }
    if(tool==='scale'){const length=Math.hypot(a.x-p.x,a.y-p.y),unitLength=planSegmentMetres(a,p,source.width,source.height,1,sourceAspect??source.height/source.width);if(length<10||!Number.isFinite(unitLength)||unitLength<=0)throw Error('既知の長さと2点を確認してください。');calibration={unitLength};applyCalibration();return;}
    if(Math.hypot(a.x-p.x,a.y-p.y)<6)throw Error('壁の線をもう少し長くしてください。');history();const horizontal=Math.abs(p.x-a.x)>=Math.abs(p.y-a.y);lines.push({x1:a.x,y1:a.y,x2:(cad||fromModel)?p.x:horizontal?p.x:a.x,y2:(cad||fromModel)?p.y:horizontal?a.y:p.y,kind:'wall'});
@@ -261,7 +261,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  $('#planRedo').onclick=()=>{if(busy||!redo.length)return;undo.push(editState());restoreEditState(redo.pop());pending=null;draw();};
  $('#cadApply').onclick=()=>{if(!busy&&cad)applyCAD();};
  for(const id of ['cadLayers','cadUnit','cadScale'])$('#'+id).onchange=()=>{cadDirty=true;controls();status('設定を変更しました。「CAD設定を反映」で線と実寸を更新してください。');};
- $('#editCurrentPlan').onclick=editCurrentModel;$('#planKnownLength').addEventListener('input',applyCalibration);$('#planWidth').addEventListener('input',()=>{calibration=null;draw();});
+ $('#editCurrentPlan').onclick=editCurrentModel;$('#planKnownLength').addEventListener('input',applyCalibration);$('#planWidth').addEventListener('input',()=>{calibration=null;const width=+$('#planWidth').value;if(Number.isFinite(width)&&width>=1&&width<=60)hasPhysicalScale=true;draw();});
  $('#planReadLabels').onchange=controls;$('#planBuild').onclick=()=>buildPreview(false);
  $('#planBuildWalls').onclick=()=>buildPreview(false,true);
  $('#planReviewPending').onclick=()=>semantic.reviewPending();

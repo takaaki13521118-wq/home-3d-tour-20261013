@@ -4,7 +4,7 @@ import {setupPlanImport} from '../plan-import.mjs';
 import {validateDesign} from '../house-core.mjs';
 class Element{get selectedOptions(){return this.children.filter(o=>o.selected);}constructor(){this.value='';this.checked=false;this.style={};this.handlers={};this.children=[];}addEventListener(t,f){this.handlers[t]=f;}append(e){this.children.push(e);}replaceChildren(){this.children=[];}getBoundingClientRect(){return {left:0,top:0,width:240,height:180};}setPointerCapture(){}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}}
 function pixels(){const data=new Uint8ClampedArray(240*180*4).fill(255);for(let y=20;y<160;y++)for(let x=20;x<220;x++)if(x<24||x>215||y<24||y>155){const i=(y*240+x)*4;data[i]=data[i+1]=data[i+2]=0;}return data;}
-class Canvas extends Element{constructor(){super();this.width=240;this.height=180;this.data=pixels();}getContext(){const c=this;return {drawImage(img){if(img.data)c.data=img.data.slice();},fillRect(){c.data=new Uint8ClampedArray(c.width*c.height*4).fill(255);},getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const src=((y+j)*c.width+x+i)*4;data.set(c.data.slice(src,src+4),(j*w+i)*4);}return {width:w,height:h,data};},putImageData(d){c.data=d.data.slice();},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){}};}}
+class Canvas extends Element{constructor(){super();this.width=240;this.height=180;this.data=pixels();}getContext(){const c=this;return {drawImage(img){if(img.data)c.data=img.data.slice();},fillRect(){c.data=new Uint8ClampedArray(c.width*c.height*4).fill(255);},getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const src=((y+j)*c.width+x+i)*4;data.set(c.data.slice(src,src+4),(j*w+i)*4);}return {width:w,height:h,data};},putImageData(d){c.data=d.data.slice();},beginPath(){},moveTo(){},lineTo(){},stroke(){c.strokes??=[];c.strokes.push(this.strokeStyle);},arc(){},fill(){}};}}
 const elements=new Map();const $=s=>{if(!elements.has(s))elements.set(s,s==='#planCanvas'?new Canvas():new Element());return elements.get(s);};
 globalThis.document={querySelector:$,createElement:t=>t==='canvas'?new Canvas():new Element()};globalThis.window={confirm:()=>true};let imagePixels=pixels();globalThis.Image=class{constructor(){this.naturalWidth=240;this.naturalHeight=180;this.data=imagePixels;}async decode(){}};
 for(const [id,value]of Object.entries({planWidth:'12',planHeight:'2.6',planThickness:'.12',planRoof:'none',planThreshold:'155',planMinLength:'24',planKnownLength:'5',planTool:'erase',planDoorWidth:'.9',planWindowWidth:'1.6'}))$('#'+id).value=value;
@@ -302,3 +302,41 @@ currentDesign={...currentDesign,roomsReviewed:undefined,annotations:undefined};$
 $('#planTool').value='roomPolygon';$('#planTool').onchange();assert.equal($('#planTool').value,'pan');assert.match($('#planStatus').textContent,/候補/);
 $('#planTool').value='semantic';$('#planTool').onchange();assert.equal($('#planTool').value,'pan');assert.match($('#planStatus').textContent,/候補/);
 console.log('PASS: dropdown polygon creation, room-bound rectangle input and no-candidate recovery');
+
+// Preserve metres per pixel through repeated crops, including asymmetric extents.
+currentDesign=null;$('#planReadLabels').checked=false;$('#planAutoPreview').checked=false;
+const resetRaster=async()=>{await $('#planFile').onchange({target:{files:[file],value:'file'}});};
+const cropMiddle=()=>{$('#planTool').value='crop';$('#planTool').onchange();click(24,18);click(216,162);};
+await resetRaster();
+$('#planExtentWidth').value='10.92';$('#planExtentDepth').value='7.28';$('#planExtent').onclick();click(20,20);click(220,160);
+cropMiddle();assert.equal(+$('#planWidth').value,8.736,'Cropping a measured extent must preserve its scale');
+assert.match($('#planDimensions').textContent,/5.824/);
+cropMiddle();assert.equal(+$('#planWidth').value,6.989,'A second crop must retain calibration too');
+assert.match($('#planDimensions').textContent,/4.628/); // 89 of the previous 112 vertical pixels survive flooring.
+await resetRaster();$('#planWidth').value='12';$('#planWidth').handlers.input();
+cropMiddle();assert.equal(+$('#planWidth').value,9.6,'Explicit manual width must survive cropping');
+cropMiddle();assert.equal(+$('#planWidth').value,7.65); // 153 of 192 pixels.
+await resetRaster();$('#planKnownLength').value='5';$('#planTool').value='scale';click(30,30);click(150,30);
+cropMiddle();assert.equal(+$('#planWidth').value,8);
+// Failed replacement must also restore whether the old drawing had physical scale.
+await $('#planFile').onchange({target:{files:[invalid],value:'file'}});
+cropMiddle();assert.equal(+$('#planWidth').value,6.375,'Failed imports must retain physical scale for later cropping');
+// Wall undo/redo must leave the explicitly chosen dimensions intact.
+$('#planTool').value='wall';click(40,40);click(200,40);const calibratedCount=$('#planCount').textContent;
+$('#planUndo').onclick();assert.equal(+$('#planWidth').value,6.375);
+$('#planRedo').onclick();assert.equal($('#planCount').textContent,calibratedCount);assert.equal(+$('#planWidth').value,6.375);
+$('#planBuild').onclick();assert.equal(result.width,6.375);
+await resetRaster();cropMiddle();assert.equal(+$('#planWidth').value,10,'Uncalibrated default width remains provisional after cropping');
+console.log('PASS: explicit extent/manual/two-point scales, repeated crops, failed-import rollback, wall undo/redo and provisional scale');
+
+// Original-only mode must hide opening suggestions as well as detected walls.
+await resetRaster();$('#planTool').value='wall';click(40,90);click(100,90);click(124,90);click(200,90);
+$('#topologyFindDoors').onclick();assert($('#topologyOpenings').children.length>0);
+assert($('#planCanvas').strokes.includes('#793ca6'));
+const originalCount=$('#planCount').textContent;
+$('#planCanvas').strokes=[];$('#planShowOriginal').checked=true;$('#planShowOriginal').onchange();
+assert.equal($('#planCanvas').strokes.length,0,'Original-only mode must not draw opening overlays');
+click(80,90);assert.equal($('#planCount').textContent,originalCount,'Original-only taps cannot edit the walls');
+$('#planShowOriginal').checked=false;$('#planShowOriginal').onchange();assert($('#planCanvas').strokes.includes('#793ca6'));
+assert.equal($('#planCount').textContent,originalCount,'Hiding and restoring overlays must preserve geometry');
+console.log('PASS: original-only view hides all line overlays, blocks edits and restores opening candidates');
