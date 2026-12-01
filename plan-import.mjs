@@ -1,3 +1,4 @@
+import {setupPlanComparison} from './plan-compare.mjs?v=20261201-compare';
 import {setupPlanGuide} from './plan-guide.mjs?v=20261130-guidance';
 import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261130-room-edit';
 import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261130-tools';
@@ -17,6 +18,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  let roomsReviewed=false,reviewedPolygons='',needsRoomRebuild=false,selectedPDFPage='',hasPhysicalScale=false;
  const outlineSignature=()=>JSON.stringify((semantic?.candidates()??[]).filter(c=>c.state!=='rejected'&&c.polygon).map(c=>c.polygon));
  let exclusions=[],exclusionPreview=null,semantic,topology;
+ const comparison=setupPlanComparison({onChange:()=>{pending=null;pointer=null;if($('#planCompare').checked)$('#planShowOriginal').checked=false;canvas.style.touchAction=$('#planTool').value==='pan'?'pan-x pan-y':'none';draw();}});
  const status=t=>{$('#planStatus').textContent=t;};
  function buildIssue(wallsOnly=false,automatic=false){
   if(busy&&!automatic||semantic?.busy)return '図面を読み取り中です。完了するまでお待ちください。';
@@ -42,6 +44,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   $('#planBuildWallsNote').hidden=!(semantic?.pending||needsRoomRebuild);$('#planBuildWallsNote').textContent='現在の壁線だけで仮表示します。部屋の輪郭・名前は反映せず、床は四角形になります。候補の編集は保持し、後から続けられます。';
   for(const id of ['planExtent','planDoorSpan','planExclude','planShowOriginal','planQuickCrop','planStrongLines'])$('#'+id).disabled=locked||!ready;
   $('#planShowOriginal').disabled=locked||!ready||fromModel;
+  $('#planCompare').disabled=locked||!ready||fromModel||!!cad;
   $('#planApplyExclusion').disabled=locked||!exclusionPreview?.removed.length;
   $('#planDetect').disabled=locked||!ready||fromModel;
   for(const id of ['planFile','planPage','cadApply','cadLayers','cadUnit','cadScale','planTool','planDoorWidth','planWindowWidth'])$('#'+id).disabled=locked;
@@ -56,6 +59,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   canvas.style.width=`${zoom*100}%`;canvas.style.maxWidth='none';
   viewport.scrollLeft=Math.max(0,cx*zoom/old-(viewport.clientWidth||0)/2);viewport.scrollTop=Math.max(0,cy*zoom/old-(viewport.clientHeight||0)/2);
   if(zoom===1)viewport.scrollLeft=viewport.scrollTop=0;
+  comparison.zoom(zoom);
   $('#planZoomValue').textContent=`${Math.round(zoom*100)}%`;controls();
  }
  const savedFields=['planName','planWidth','planHeight','planThickness','planRoof','planKnownLength','planThreshold','planMinLength','planThinLines','planExtentWidth','planExtentDepth','cadUnit','cadScale'];
@@ -92,6 +96,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   $('#planExclusionSummary').textContent=exclusionPreview?`灰色の ${exclusionPreview.removed.length} 区間を壁から除外します。赤い線は残ります。実際の壁まで灰色になっていないか確認してください。除外で残る3cm未満の短い断片も除きます。`:'';
   $('#planExcludedCount').textContent=exclusions.length?`除外範囲：${exclusions.length} か所（再解析でも維持${undo.length?'・「戻す」で取り消せます':''}）`:'';
   const width=+$('#planWidth').value,depth=width*(sourceAspect??source.height/source.width);$('#planDimensions').textContent=source.width>=8&&Number.isFinite(width)&&Number.isFinite(depth)?`図面全体：幅 ${width.toFixed(3)} m × 奥行 ${depth.toFixed(3)} m`:'';
+  comparison.render(source,{available:source.width>=8&&!fromModel&&!cad,locked:busy||!!semantic?.busy||!!semantic?.isDrawing,zoom});
   controls();semantic?.render();
  }
  function clearEdits(){hasPhysicalScale=false;roomsReviewed=false;needsRoomRebuild=false;reviewedPolygons='';topology?.reset();semantic?.reset();lines=[];undo=[];redo=[];pending=null;pointer=null;calibration=null;exclusions=[];exclusionPreview=null;$('#planShowOriginal').checked=false;}
@@ -250,7 +255,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  $('#planExclude').onclick=()=>{if(busy||source.width<8)return;$('#planTool').value='exclude';$('#planTool').onchange();status('家具・畳・寸法線を囲む対角2点をタップしてください。壁と接する部分は小さく区切って選びます。すぐには削除されません。');$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});};
  $('#planApplyExclusion').onclick=()=>{if(busy||!exclusionPreview?.removed.length)return;history();lines=exclusionPreview.lines;exclusions.push(exclusionPreview.rect);exclusionPreview=null;draw();status('選んだ範囲の線を除外しました。原図の画像・範囲外の線・窓・出入口は保持しています。続けて別の範囲を選ぶか「戻す」で取り消せます。');};
  $('#planCancelExclusion').onclick=()=>{exclusionPreview=null;pending=null;draw();status('除外を取り消しました。線は変更していません。');};
- $('#planShowOriginal').onchange=()=>{pending=null;pointer=null;canvas.style.touchAction=$('#planShowOriginal').checked||$('#planTool').value==='pan'?'pan-x pan-y':'none';draw();};
+ $('#planShowOriginal').onchange=()=>{pending=null;pointer=null;if($('#planShowOriginal').checked)$('#planCompare').checked=false;canvas.style.touchAction=$('#planShowOriginal').checked||$('#planTool').value==='pan'?'pan-x pan-y':'none';draw();};
  $('#planTool').onchange=()=>{
   const requested=$('#planTool').value;
   if(requested==='roomPolygon'&&!semantic?.isDrawing){if(semantic?.startPolygon())return;safeTool();draw();status('先に「候補を手動追加」で部屋を作るか、編集する部屋候補を選んでください。');return;}

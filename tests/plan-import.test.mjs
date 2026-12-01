@@ -5,7 +5,7 @@ import {validateDesign} from '../house-core.mjs';
 class Element{get selectedOptions(){return this.children.filter(o=>o.selected);}constructor(){this.value='';this.checked=false;this.style={};this.handlers={};this.children=[];}addEventListener(t,f){this.handlers[t]=f;}append(e){this.children.push(e);}replaceChildren(){this.children=[];}getBoundingClientRect(){return {left:0,top:0,width:240,height:180};}setPointerCapture(){}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}}
 function pixels(){const data=new Uint8ClampedArray(240*180*4).fill(255);for(let y=20;y<160;y++)for(let x=20;x<220;x++)if(x<24||x>215||y<24||y>155){const i=(y*240+x)*4;data[i]=data[i+1]=data[i+2]=0;}return data;}
 class Canvas extends Element{constructor(){super();this.width=240;this.height=180;this.data=pixels();}getContext(){const c=this;return {drawImage(img){if(img.data)c.data=img.data.slice();},fillRect(){c.data=new Uint8ClampedArray(c.width*c.height*4).fill(255);},getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const src=((y+j)*c.width+x+i)*4;data.set(c.data.slice(src,src+4),(j*w+i)*4);}return {width:w,height:h,data};},putImageData(d){c.data=d.data.slice();},beginPath(){},moveTo(){},lineTo(){},stroke(){c.strokes??=[];c.strokes.push(this.strokeStyle);},arc(){},fill(){}};}}
-const elements=new Map();const $=s=>{if(!elements.has(s))elements.set(s,s==='#planCanvas'?new Canvas():new Element());return elements.get(s);};
+const elements=new Map();const $=s=>{if(!elements.has(s))elements.set(s,['#planCanvas','#planOriginalCanvas'].includes(s)?new Canvas():new Element());return elements.get(s);};
 globalThis.document={querySelector:$,createElement:t=>t==='canvas'?new Canvas():new Element()};globalThis.window={confirm:()=>true};let imagePixels=pixels();globalThis.Image=class{constructor(){this.naturalWidth=240;this.naturalHeight=180;this.data=imagePixels;}async decode(){}};
 for(const [id,value]of Object.entries({planWidth:'12',planHeight:'2.6',planThickness:'.12',planRoof:'none',planThreshold:'155',planMinLength:'24',planKnownLength:'5',planTool:'erase',planDoorWidth:'.9',planWindowWidth:'1.6'}))$('#'+id).value=value;
 let result,opened=0,closed=0,currentDesign=null;
@@ -340,3 +340,25 @@ click(80,90);assert.equal($('#planCount').textContent,originalCount,'Original-on
 $('#planShowOriginal').checked=false;$('#planShowOriginal').onchange();assert($('#planCanvas').strokes.includes('#793ca6'));
 assert.equal($('#planCount').textContent,originalCount,'Hiding and restoring overlays must preserve geometry');
 console.log('PASS: original-only view hides all line overlays, blocks edits and restores opening candidates');
+
+// Split comparison is a view setting, not a second editable document.
+await resetRaster();const comparisonCount=$('#planCount').textContent;
+$('#planCompare').checked=true;$('#planCompare').onchange();
+assert.equal($('#planOriginalPane').hidden,false);assert.equal($('#planResultLabel').hidden,false);
+assert.equal($('#planShowOriginal').checked,false);
+assert.deepEqual($('#planOriginalCanvas').data,imagePixels,'Reference must contain only the source pixels');
+assert.equal($('#planOriginalCanvas').handlers.pointerdown,undefined,'Reference must not edit the plan');
+$('#planZoomIn').onclick();assert.equal($('#planOriginalCanvas').style.width,$('#planCanvas').style.width);
+const reference=$('#planOriginalViewport'),editor=$('#planViewport');
+Object.assign(editor,{scrollWidth:600,clientWidth:300,scrollHeight:800,clientHeight:400,scrollLeft:150,scrollTop:100});
+Object.assign(reference,{scrollWidth:400,clientWidth:200,scrollHeight:600,clientHeight:200,scrollLeft:0,scrollTop:0});
+editor.handlers.scroll();assert.equal(reference.scrollLeft,100);assert.equal(reference.scrollTop,100);
+reference.scrollLeft=200;reference.scrollTop=300;reference.handlers.scroll();assert.equal(editor.scrollLeft,300);assert.equal(editor.scrollTop,300);
+editor.handlers.scroll();assert.equal(reference.scrollLeft,200);assert.equal(reference.scrollTop,300,'Reciprocal scroll events must converge');
+$('#planCompare').checked=false;$('#planCompare').onchange();assert.equal($('#planOriginalPane').hidden,true);
+reference.scrollTop=0;reference.handlers.scroll();assert.equal(editor.scrollTop,300,'Hidden reference must not change the editor');
+$('#planCompare').checked=true;$('#planCompare').onchange();$('#planShowOriginal').checked=true;$('#planShowOriginal').onchange();assert.equal($('#planCompare').checked,false);assert.equal($('#planOriginalPane').hidden,true);
+$('#planCompare').checked=true;$('#planCompare').onchange();assert.equal($('#planShowOriginal').checked,false);assert.equal($('#planCount').textContent,comparisonCount);
+$('#planZoomFit').onclick();assert.equal(editor.scrollLeft,0);assert.equal(editor.scrollTop,0);assert.equal(reference.scrollLeft,0);assert.equal(reference.scrollTop,0);
+$('#planBuild').onclick();currentDesign=result;$('#editCurrentPlan').onclick();assert.equal($('#planCompare').disabled,true);assert.equal($('#planOriginalPane').hidden,true,'A saved model has no original image to compare');
+console.log('PASS: split reference pixels, read-only source, linked zoom and bidirectional scroll, hide/show, original-only switching and unavailable source');
