@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateDesign,layoutRooms,slideMove} from '../house-core.mjs';
+import {validateDesign,layoutRooms,slideMove} from '../house-core.mjs?v=20261207-fixes';
 const base={version:1,name:'test',width:10,depth:9,height:2.6,bedrooms:2,ratio:.45,side:'north',roof:'shed',wall:'#778855',roofColor:'#aa7744'};
 for(const bedrooms of [1,2,3])for(const side of ['north','south'])for(const width of [7,18])for(const depth of [7,16]){
  const d=validateDesign({...base,bedrooms,side,width,depth}),{rooms}=layoutRooms(d);assert.equal(rooms.length,bedrooms+3);let area=0;
@@ -11,7 +11,7 @@ assert.deepEqual(validateDesign(JSON.parse(JSON.stringify(base))),base);
 const pos=slideMove(0,0,2,1,x=>!(x>.4&&x<.6));assert(pos.x<.4);assert(Math.abs(pos.z-1)<1e-8);
 console.log('24 layouts: area, overlap, validation, save round-trip, wall sliding: PASS');
 
-const {createDesignHistory,designShareURL,interiorStartRoom}=await import('../house-core.mjs');
+const {createDesignHistory,designShareURL,interiorStartRoom}=await import('../house-core.mjs?v=20261207-fixes');
 const history=createDesignHistory(3);
 assert.equal(history.canUndo,false);history.push(base);history.push({...base,width:12});
 assert.deepEqual(history.undo(),base);assert.equal(history.canRedo,true);

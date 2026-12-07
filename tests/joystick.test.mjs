@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bindJoystick,stickVector,walkingVector} from '../joystick.mjs';
+import {bindJoystick,stickVector,walkingVector} from '../joystick.mjs?v=20261207-fixes';
 assert.deepEqual(stickVector(.02,.02),{x:0,y:0});
 assert.deepEqual(stickVector(1,0),{x:1,y:0});
 assert(stickVector(.25,0).x<.25); // fine aiming near the centre

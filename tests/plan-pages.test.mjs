@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {floorPlanScore,chooseFloorPlanPage} from '../plan-pages.mjs';
+import {floorPlanScore,chooseFloorPlanPage} from '../plan-pages.mjs?v=20261207-fixes';
 assert(floorPlanScore('１ 階 平 面 詳 細 図')>floorPlanScore('平面図'));
 assert.equal(floorPlanScore('配置図・立面図・仕様書'),0);
 assert(floorPlanScore('GROUND FLOOR PLAN')>0);

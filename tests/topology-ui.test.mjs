@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {setupTopologyReview} from '../plan-topology-ui.mjs';
+import {setupTopologyReview} from '../plan-topology-ui.mjs?v=20261207-fixes';
 class Element{constructor(){this.children=[];this.style={};}append(e){this.children.push(e);}replaceChildren(){this.children=[];}}
 const elements=new Map(),$=s=>{if(!elements.has(s))elements.set(s,new Element());return elements.get(s);};globalThis.document={querySelector:$,createElement:()=>new Element()};
 const polygon=[{x:10,y:10},{x:210,y:10},{x:210,y:210},{x:10,y:210}];

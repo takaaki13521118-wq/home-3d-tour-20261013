@@ -1,13 +1,13 @@
-import {semanticKinds} from './plan-semantic.mjs?v=20261128-rooms';
-import {planSpaces,spaceAt} from './plan-space.mjs?v=20261128-rooms';
-import {shareURL,designFromHash} from './share-codec.mjs?v=20261128-rooms';
-import {setupDesignLibrary} from './design-library-ui.mjs?v=20261128-rooms';
-import {setupPlanImport} from './plan-import.mjs?v=20261201-compare';
-import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261128-rooms';
-import {findWalkRoute} from './route-core.mjs?v=20261114-route-clear';
+import {semanticKinds} from './plan-semantic.mjs?v=20261207-fixes';
+import {planSpaces,spaceAt} from './plan-space.mjs?v=20261207-fixes';
+import {shareURL,designFromHash} from './share-codec.mjs?v=20261207-fixes';
+import {setupDesignLibrary} from './design-library-ui.mjs?v=20261207-fixes';
+import {setupPlanImport} from './plan-import.mjs?v=20261207-fixes';
+import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261207-fixes';
+import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';
-import {bindJoystick,walkingVector} from './joystick.mjs?v=20261109-longer-walk';
-import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261128-rooms';
+import {bindJoystick,walkingVector} from './joystick.mjs?v=20261207-fixes';
+import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261207-fixes';
 import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
@@ -89,7 +89,7 @@ function updateDesignUI(){
 function clearSharedHash(){if(location.hash.startsWith('#plan=')||location.hash.startsWith('#design='))window.history?.replaceState(null,'',location.pathname+location.search);}
 function restoreOriginal(record=true){if(record)clearSharedHash();disposeCustom();$('.room').innerHTML=originalRoomsHTML;$('.room').querySelectorAll('button').forEach(b=>b.onclick=()=>enter(b.dataset.room));shell.visible=true;contents.visible=true;document.querySelector('header h1').textContent='住まいを歩く';document.querySelector('header p').textContent='片流れ屋根の平屋 · 約10.01 × 8.65 m';setMode('outside');if(record)designHistory.push(null);updateDesignUI();}
 function restoreHistory(direction){clearSharedHash();const d=designHistory[direction]();if(d){fillDesign(d);buildDesign(d,false);}else restoreOriginal(false);showToast(direction==='undo'?'ひとつ前の案に戻しました':'案をやり直しました');}
-function updateCurrentRoom(){const id=roomAt(camera.position.x,camera.position.z);if(id===locatedRoom)return;locatedRoom=id;const r=(custom?custom.views:roomViews)[id];if(r)$('#location').textContent=r.name;document.querySelectorAll('[data-room]').forEach(b=>b.classList.toggle('active',b.dataset.room===id));}
+function updateCurrentRoom(){let id=roomAt(camera.position.x,camera.position.z);if(custom?.d.version===2&&custom.space.rooms.length&&id&&spaceAt(custom.space,camera.position.x,camera.position.z)<0)id='planBoundary';if(id===locatedRoom)return;locatedRoom=id;const r=(custom?custom.views:roomViews)[id];if(id==='planBoundary')$('#location').textContent='出入口・部屋の境界';else if(r)$('#location').textContent=r.name;document.querySelectorAll('[data-room]').forEach(b=>b.classList.toggle('active',b.dataset.room===id));}
 
 const originalRoomsHTML=$('.room').innerHTML;
 function customVisibility(m){originalLights.visible=!custom;grid.visible=m!=='inside';$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut';}

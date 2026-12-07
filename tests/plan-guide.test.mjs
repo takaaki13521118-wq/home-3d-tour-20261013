@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {setupPlanGuide} from '../plan-guide.mjs';
+import {setupPlanGuide} from '../plan-guide.mjs?v=20261207-fixes';
 const elements=new Map();let reduced=false;
 class Element{constructor(){this.attrs={};this.classes=new Set();this.classList={add:c=>this.classes.add(c),remove:c=>this.classes.delete(c)};}setAttribute(k,v){this.attrs[k]=v;}focus(options){this.focusOptions=options;}scrollIntoView(options){this.scrollOptions=options;}}
 globalThis.document={querySelector:s=>{if(!elements.has(s))elements.set(s,new Element());return elements.get(s);}};globalThis.matchMedia=()=>({matches:reduced});

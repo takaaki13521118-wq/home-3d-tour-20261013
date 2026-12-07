@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {cadVectors,cadPreview,clipCADLines} from '../cad-core.mjs';
-import {makePlanDesign,planAllowed,planSpawn,planSolids,solidDistance,openParallelWalls} from '../plan-core.mjs';
+import {cadVectors,cadPreview,clipCADLines} from '../cad-core.mjs?v=20261207-fixes';
+import {makePlanDesign,planAllowed,planSpawn,planSolids,solidDistance,openParallelWalls} from '../plan-core.mjs?v=20261207-fixes';
 const line=(a,b,layer='Walls')=>({type:'LINE',layer,vertices:[{x:a[0],y:a[1]},{x:b[0],y:b[1]}]});
 const doc={header:{$INSUNITS:4},entities:[line([0,0],[8000,0]),line([8000,0],[8000,6000]),line([8000,6000],[0,6000]),line([0,6000],[0,0]),line([0,0],[8000,0]),line([0,0],[4000,4000]),{type:'CIRCLE',layer:'Doors'},line([0,-300],[8000,-300],'Dimensions')]};
 const cad=cadVectors(doc);assert.equal(cad.lines.length,6);assert.equal(cad.metresPerUnit,.001);assert.equal(cad.skipped.CIRCLE,1);

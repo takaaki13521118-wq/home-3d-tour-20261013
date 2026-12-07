@@ -30,6 +30,7 @@ jobs:
           node tests/runtime.test.mjs
           node tests/semantic.test.mjs
           node tests/topology.test.mjs
+          node tests/review-fixes.test.mjs
           node tests/topology-ui.test.mjs
           node tests/semantic-ui.test.mjs
           node tests/plan-guide.test.mjs

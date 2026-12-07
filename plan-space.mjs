@@ -1,4 +1,4 @@
-import {inPolygon} from './plan-topology.mjs?v=20261128-rooms';
+import {inPolygon} from './plan-topology.mjs?v=20261207-fixes';
 // Derived navigation spaces. Openings are temporarily closed only for room
 // separation; walking continues to use the actual door-aware colliders.
 const cache=new WeakMap();

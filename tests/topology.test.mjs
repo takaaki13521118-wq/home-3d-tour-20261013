@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {traceRooms,polygonArea,inPolygon,checkPolygon,interiorPoint,wallsFromRooms,openingCandidates,roomConnections} from '../plan-topology.mjs';
-import {makePlanDesign,planAllowed,planSpawn,planSolids,planEditorSnapshot} from '../plan-core.mjs';
-import {approvedAnnotations,restoreAnnotations,suggestSpaces} from '../plan-semantic.mjs';
-import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs';
-import {findWalkRoute} from '../route-core.mjs';
+import {traceRooms,polygonArea,inPolygon,checkPolygon,interiorPoint,wallsFromRooms,openingCandidates,roomConnections} from '../plan-topology.mjs?v=20261207-fixes';
+import {makePlanDesign,planAllowed,planSpawn,planSolids,planEditorSnapshot} from '../plan-core.mjs?v=20261207-fixes';
+import {approvedAnnotations,restoreAnnotations,suggestSpaces} from '../plan-semantic.mjs?v=20261207-fixes';
+import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs?v=20261207-fixes';
+import {findWalkRoute} from '../route-core.mjs?v=20261207-fixes';
 const lines=p=>p.map((a,i)=>({x1:a.x,y1:a.y,x2:p[(i+1)%p.length].x,y2:p[(i+1)%p.length].y,kind:'wall'}));
 const rect=(l,t,r,b)=>[{x:l,y:t},{x:r,y:t},{x:r,y:b},{x:l,y:b}];
 const lShape=[{x:10,y:10},{x:410,y:10},{x:410,y:210},{x:210,y:210},{x:210,y:410},{x:10,y:410}];
@@ -35,7 +35,7 @@ const route=findWalkRoute({x:-1.4,z:-.5},{x:.6,z:-.5},{walkable:allowed,minX:-2.
 const concave=candidate('L字室',lShape);const ld=makePlanDesign(wallsFromRooms([concave]),500,500,{width:5,annotations:approvedAnnotations([concave],500,500),roomsReviewed:true});assert(!planAllowed(ld,.6,.6),'L-shaped recess is outside');assert(planAllowed(ld,-1,-1));
 console.log('PASS: L-shaped topology, furniture islands, missing boundaries, polygon validation, shared rooms, door/window review, reconstruction, persisted outlines and actual walk route');
 
-const {openingSymbolEvidence}=await import('../plan-topology.mjs');
+const {openingSymbolEvidence}=await import('../plan-topology.mjs?v=20261207-fixes');
 const arcImage={width:160,height:160,data:new Uint8ClampedArray(160*160*4).fill(255)};
 for(let i=0;i<=200;i++){const a=i/200*Math.PI/2,x=Math.round(30+80*Math.cos(a)),y=Math.round(30+80*Math.sin(a));arcImage.data.fill(0,(y*160+x)*4,(y*160+x)*4+3);}
 assert.match(openingSymbolEvidence(arcImage,{x1:30,y1:30,x2:110,y2:30}),/円弧/);assert.equal(openingSymbolEvidence({...arcImage,data:new Uint8ClampedArray(160*160*4).fill(255)},{x1:30,y1:30,x2:110,y2:30}),'壁の切れ目');

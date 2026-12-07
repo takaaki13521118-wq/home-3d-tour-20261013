@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {encodePlanFragment,decodePlanFragment,shareURL,designFromHash} from '../share-codec.mjs';
+import {encodePlanFragment,decodePlanFragment,shareURL,designFromHash} from '../share-codec.mjs?v=20261207-fixes';
 const original={version:2,name:'家族の間取り・東京',width:10.1234,depth:8.2376,height:2.6,thickness:.12,wall:'#aabbcc',roof:'flat',walls:[{x1:-3.1234,z1:-2,x2:3.1234,z2:-2,kind:'wall'},{x1:3.1234,z1:-2,x2:3.1234,z2:2,kind:'door'},{x1:-3.1234,z1:2,x2:3.1234,z2:2,kind:'window'},{x1:-1,z1:-1,x2:1,z2:1,kind:'wall'}]};
 const compact=encodePlanFragment(original);assert.deepEqual(decodePlanFragment(compact),original);
 const url=shareURL('https://example.test/house/?v=2#old',original);assert(url.startsWith('https://example.test/house/?v=2#plan='));assert.deepEqual(designFromHash(url.slice(url.indexOf('#'))),original);

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
-import {detectWalls,makePlanDesign,planSpawn} from '../plan-core.mjs';
+import {detectWalls,makePlanDesign,planSpawn} from '../plan-core.mjs?v=20261207-fixes';
 const prefix=process.env.PDF_TEST_ROOT;if(!prefix)throw Error('Set PDF_TEST_ROOT to the test dependency prefix');
 const require=createRequire(prefix+'/package.json'),canvasLib=require('@napi-rs/canvas');
 for(const key of ['DOMMatrix','ImageData','Path2D'])globalThis[key]=canvasLib[key];

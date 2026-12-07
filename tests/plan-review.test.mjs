@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {reviewRect,excludePlanRegions,cropReviewRegions} from '../plan-review.mjs';
+import {reviewRect,excludePlanRegions,cropReviewRegions} from '../plan-review.mjs?v=20261207-fixes';
 const wall=(x1,y1,x2,y2,kind='wall')=>({x1,y1,x2,y2,kind});
 const rect=reviewRect({x:80,y:80},{x:20,y:20});
 const exterior=[wall(20,20,80,20),wall(80,20,80,80),wall(80,80,20,80),wall(20,80,20,20)];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {LIBRARY_KEY,readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from '../design-library.mjs';
+import {LIBRARY_KEY,readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from '../design-library.mjs?v=20261207-fixes';
 const base={version:1,name:'案A',width:10,depth:9,height:2.6,bedrooms:2,ratio:.45,side:'north',roof:'shed',wall:'#778855',roofColor:'#aa7744'};
 const plan={version:2,name:'図面案',width:10,depth:8,height:2.6,thickness:.12,roof:'none',wall:'#eeeeee',walls:[{x1:-3,z1:-3,x2:3,z2:3,kind:'wall'}]};
 export class MemoryStorage{constructor(){this.data=new Map();}getItem(k){return this.data.get(k)??null;}setItem(k,v){this.data.set(k,String(v));}}

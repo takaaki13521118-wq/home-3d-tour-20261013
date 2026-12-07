@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {findWalkRoute} from '../route-core.mjs';
+import {findWalkRoute} from '../route-core.mjs?v=20261207-fixes';
 
 const bounds={minX:0,maxX:10,minZ:0,maxZ:8,step:.2};
 const start={x:2,z:4},end={x:8,z:4};

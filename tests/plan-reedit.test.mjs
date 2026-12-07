@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {makePlanDesign,planEditorSnapshot,planSegmentMetres} from '../plan-core.mjs';
+import {makePlanDesign,planEditorSnapshot,planSegmentMetres} from '../plan-core.mjs?v=20261207-fixes';
 for(const [width,depth]of [[10.123,8.237],[1,60],[60,1],[7.12345,9.87654]]){
  const d={version:2,name:'復元',width,depth,height:2.7,thickness:.18,wall:'#123456',roof:'flat',walls:[{x1:-width/2,z1:-depth/2,x2:width/2,z2:depth/2,kind:'wall'},{x1:0,z1:-.4,x2:0,z2:.4,kind:'door'},{x1:-.4,z1:0,x2:.4,z2:0,kind:'window'}]};
  const e=planEditorSnapshot(d);assert(e.pixelWidth<=1000&&e.pixelHeight<=1000);assert(e.pixelWidth>=8&&e.pixelHeight>=8);

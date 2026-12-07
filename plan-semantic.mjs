@@ -1,4 +1,4 @@
-import {traceRooms,inPolygon,polygonBounds,checkPolygon,interiorPoint} from './plan-topology.mjs?v=20261128-rooms';
+import {traceRooms,inPolygon,polygonBounds,checkPolygon,interiorPoint} from './plan-topology.mjs?v=20261207-fixes';
 // Suggestions, never authoritative geometry. Coordinates in this module are pixels.
 export const semanticKinds={room:{name:'部屋',color:'#347bb5'},kitchen:{name:'キッチン',color:'#da8127'},tatami:{name:'和室',color:'#459452'},storage:{name:'収納',color:'#9861b7'},stairs:{name:'階段',color:'#cb5571'},wet:{name:'水回り',color:'#258e96'},hall:{name:'廊下・玄関',color:'#9b8843'}};
 const vocabulary=[['kitchen','キッチン|台所|KITCHEN'],['tatami','和室|TATAMI'],['storage','押入れ?|収納|納戸|物入|WIC|ウォークインクローゼット|クローゼット|CLOSET|STORAGE'],['stairs','階段|STAIRS?|UP|DN'],['wet','洗面(?:所|室)?|脱衣(?:所|室)?|浴室|トイレ|便所|BATHROOM|BATH|WC'],['hall','ホール|廊下|玄関|HALL|ENTRY'],['room','居間[・･]?食事室|居間|食事室|寝室|洋室|子供室|子ども室|書斎|LDK|LIVING|BEDROOM|DINING']];

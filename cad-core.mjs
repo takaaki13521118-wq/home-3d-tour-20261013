@@ -62,4 +62,11 @@ export function cadPreview(cad,selected,{metresPerUnit=null,paperScale=1}={}){
  return {width,height,worldWidth:m===null?null:width/scale*m,lines:ls.map(l=>({x1:(l.x1-x0+pad)*scale,y1:(y1-l.y1+pad)*scale,x2:(l.x2-x0+pad)*scale,y2:(y1-l.y2+pad)*scale,kind:'wall'}))};
 }
 // Liang–Barsky clipping preserves vector diagonals when the drawing is cropped.
-export function clipCADLines(lines,x,y,w,h){return lines.flatMap(l=>{let a=0,b=1;const dx=l.x2-l.x1,dy=l.y2-l.y1;for(const [p,q]of [[-dx,l.x1-x],[dx,x+w-l.x1],[-dy,l.y1-y],[dy,y+h-l.y1]]){if(Math.abs(p)<1e-12){if(q<0)return [];}else{const t=q/p;if(p<0)a=Math.max(a,t);else b=Math.min(b,t);if(a>b)return [];}}if(Math.hypot(dx,dy)*(b-a)<1)return [];return [{...l,x1:l.x1+a*dx-x,y1:l.y1+a*dy-y,x2:l.x1+b*dx-x,y2:l.y1+b*dy-y}];});}
+export function clipCADLines(lines,x,y,w,h,{boundaryTolerance=0}={}){return lines.flatMap(original=>{
+ const l={...original};
+ // Raster rounding must treat all four boundaries symmetrically. Snap only
+ // parallel lines within the explicit pixel margin, never distant dimensions.
+ for(const [axis,start,end]of [['x',x,x+w],['y',y,y+h]])if(Math.abs(l[axis+'1']-l[axis+'2'])<1e-8){
+  for(const edge of [start,end])if(Math.abs(l[axis+'1']-edge)<=boundaryTolerance){l[axis+'1']=l[axis+'2']=edge;break;}
+ }
+let a=0,b=1;const dx=l.x2-l.x1,dy=l.y2-l.y1;for(const [p,q]of [[-dx,l.x1-x],[dx,x+w-l.x1],[-dy,l.y1-y],[dy,y+h-l.y1]]){if(Math.abs(p)<1e-12){if(q<0)return [];}else{const t=q/p;if(p<0)a=Math.max(a,t);else b=Math.min(b,t);if(a>b)return [];}}if(Math.hypot(dx,dy)*(b-a)<1)return [];return [{...l,x1:l.x1+a*dx-x,y1:l.y1+a*dy-y,x2:l.x1+b*dx-x,y2:l.y1+b*dy-y}];});}

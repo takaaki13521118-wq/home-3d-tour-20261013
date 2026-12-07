@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readCAD,jwwBrowserModule} from '../cad-runtime.mjs';
+import {readCAD,jwwBrowserModule} from '../cad-runtime.mjs?v=20261207-fixes';
 assert.throws(()=>jwwBrowserModule('unrecognized library'),/構成/);
 const workers=[];let response='success';
 globalThis.Worker=class{constructor(url,options){assert(url.startsWith('blob:'));assert.equal(options.type,'module');workers.push(this);}terminate(){this.terminated=true;}postMessage(data,transfer){assert.equal(data.format,'dwg');assert.equal(transfer[0],data.buffer);if(response==='success')queueMicrotask(()=>this.onmessage({data:{result:{format:'dwg'}}}));if(response==='error')queueMicrotask(()=>this.onerror());}};

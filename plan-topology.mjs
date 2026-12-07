@@ -14,6 +14,16 @@ export function interiorPoint(p){const r=polygonBounds(p);let best=null,clearanc
 // Exact axis-aligned cell arrangement, rather than rays from a label to furniture.
 // Doors/windows close a region only for identifying rooms, not for navigation.
 export function traceRooms(lines,width,height){
+ // Close explicitly marked openings at nearby wall endpoints for tracing only.
+ // Walking geometry remains unchanged; do not bridge unmarked gaps.
+ const walls=lines.filter(l=>l.kind==='wall'),gap=5;
+ lines=lines.map(l=>{
+  if(l.kind==='wall')return l;const horizontal=Math.abs(l.y1-l.y2)<.5,vertical=Math.abs(l.x1-l.x2)<.5;if(!horizontal&&!vertical)return l;
+  const axis=horizontal?'x':'y',normal=horizontal?'y':'x',lo=Math.min(l[axis+'1'],l[axis+'2']),hi=Math.max(l[axis+'1'],l[axis+'2']);let at=(l[normal+'1']+l[normal+'2'])/2;
+  const support=walls.filter(w=>Math.abs(w[normal+'1']-w[normal+'2'])<.5&&Math.abs(w[normal+'1']-at)<=gap&&Math.min(Math.abs(w[axis+'1']-lo),Math.abs(w[axis+'1']-hi),Math.abs(w[axis+'2']-lo),Math.abs(w[axis+'2']-hi))<=gap).sort((a,b)=>Math.abs(a[normal+'1']-at)-Math.abs(b[normal+'1']-at))[0];if(support)at=support[normal+'1'];
+  const snap=value=>{const hits=[];for(const w of walls){const dn=w[normal+'2']-w[normal+'1'];if(Math.abs(dn)<.5){if(Math.abs(w[normal+'1']-at)<.01)hits.push(w[axis+'1'],w[axis+'2']);}else{const t=(at-w[normal+'1'])/dn;if(t>=0&&t<=1)hits.push(w[axis+'1']+t*(w[axis+'2']-w[axis+'1']));}}return hits.filter(v=>Math.abs(v-value)<=gap).sort((a,b)=>Math.abs(a-value)-Math.abs(b-value))[0]??value;};
+  return {...l,[normal+'1']:at,[normal+'2']:at,[axis+'1']:snap(l[axis+'1']),[axis+'2']:snap(l[axis+'2'])};
+ });
  const orth=lines.filter(l=>Math.abs(l.x1-l.x2)<.5||Math.abs(l.y1-l.y2)<.5);
  const unique=a=>[...new Set(a.map(v=>Math.round(v*100)/100))].sort((a,b)=>a-b);
  const xs=unique([-2,0,width,width+2,...orth.flatMap(l=>[l.x1,l.x2])]),ys=unique([-2,0,height,height+2,...orth.flatMap(l=>[l.y1,l.y2])]);
@@ -35,9 +45,49 @@ export function traceRooms(lines,width,height){
  }return rooms;
 }
 
+// Small alignment changes are previewed together with the corrected room outlines.
+// Tolerance is physical when scale/scaleY are provided; callers without scale use pixels.
+export function prepareRoomRebuild(candidates,openings=[],{scale=1,scaleY=scale,tolerance=1}={}){
+ if(![scale,scaleY,tolerance].every(Number.isFinite)||scale<=0||scaleY<=0||tolerance<0)throw Error('実寸と壁厚を確認してください。');
+ const next=structuredClone(candidates),polys=next.filter(c=>c.state==='accepted'&&c.polygon);
+ for(const c of polys)checkPolygon(c.polygon);
+ // Align overlapping, parallel shared edges only. No transitive drift beyond tolerance.
+ for(const [axis,other,unit]of [['x','y',scale],['y','x',scaleY]]){
+  const edges=[];
+  for(const [owner,c]of polys.entries())for(let i=0;i<c.polygon.length;i++){
+   const a=c.polygon[i],b=c.polygon[(i+1)%c.polygon.length];
+   if(Math.abs(a[axis]-b[axis])<1e-8)edges.push({owner,a,b,at:a[axis],lo:Math.min(a[other],b[other]),hi:Math.max(a[other],b[other])});
+  }
+  const groups=[];for(const e of edges.sort((a,b)=>a.at-b.at)){
+   const g=groups.find(g=>(e.at-g[0].at)*unit<=tolerance+1e-9&&g.some(o=>o.owner!==e.owner&&Math.min(e.hi,o.hi)>Math.max(e.lo,o.lo)+1e-8)&&!g.some(o=>o.owner===e.owner&&Math.abs(o.at-e.at)>1e-8));
+   if(g)g.push(e);else groups.push([e]);
+  }
+  for(const g of groups)for(const e of g)e.a[axis]=e.b[axis]=g[0].at;
+ }
+ for(const c of polys){checkPolygon(c.polygon);c.rect=polygonBounds(c.polygon);if(!inPolygon(c.polygon,c.x,c.y))Object.assign(c,interiorPoint(c.polygon));}
+ const edges=polys.flatMap(c=>c.polygon.map((a,i)=>({a,b:c.polygon[(i+1)%c.polygon.length]})));
+ const projected=openings.map(o=>{
+  if(o.kind==='wall')return {...o};
+  const hits=[];
+  for(const {a,b}of edges){
+   const dx=(b.x-a.x)*scale,dy=(b.y-a.y)*scaleY,len2=dx*dx+dy*dy;
+   const project=(x,y)=>{const t=((x-a.x)*scale*dx+(y-a.y)*scaleY*dy)/len2;return {x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),t};};
+   const p=project(o.x1,o.y1),q=project(o.x2,o.y2),distance=Math.max(Math.hypot((p.x-o.x1)*scale,(p.y-o.y1)*scaleY),Math.hypot((q.x-o.x2)*scale,(q.y-o.y2)*scaleY));
+   if(distance>tolerance+1e-9||Math.min(p.t,q.t)>=1||Math.max(p.t,q.t)<=0)continue;
+   const original=Math.hypot((o.x2-o.x1)*scale,(o.y2-o.y1)*scaleY),length=Math.hypot((q.x-p.x)*scale,(q.y-p.y)*scaleY);
+   if(original-length>tolerance||length<original*.99)continue;
+   hits.push({distance,line:{...o,x1:p.x,y1:p.y,x2:q.x,y2:q.y}});
+  }
+  hits.sort((a,b)=>a.distance-b.distance);return hits[0]?.line??{...o};
+ });
+ const lines=exactWallsFromRooms(next,projected);
+ return {lines,candidates:next,adjusted:JSON.stringify(candidates.filter(c=>c.polygon).map(c=>c.polygon))!==JSON.stringify(next.filter(c=>c.polygon).map(c=>c.polygon))||JSON.stringify(projected)!==JSON.stringify(openings)};
+}
+export function wallsFromRooms(candidates,openings=[],options){return prepareRoomRebuild(candidates,openings,options).lines;}
+
 // Rebuild only explicitly reviewed complete room outlines. Unreviewed linework is
 // replaced only after the user has seen and accepted the full 2D preview.
-export function wallsFromRooms(candidates,openings=[]){
+function exactWallsFromRooms(candidates,openings=[]){
  const polygons=candidates.filter(c=>c.state==='accepted'&&c.polygon).map(c=>checkPolygon(c.polygon));
  if(!polygons.length)throw Error('輪郭を確認・採用した部屋がありません。');
  const segments=polygons.flatMap(p=>p.map((a,i)=>({x1:a.x,y1:a.y,x2:p[(i+1)%p.length].x,y2:p[(i+1)%p.length].y,kind:'wall'})));

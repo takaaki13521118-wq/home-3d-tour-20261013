@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {textCandidates,suggestSpaces,inspectRegion,validateAnnotations,approvedAnnotations,restoreAnnotations,stairCandidates} from '../plan-semantic.mjs';
-import {ocrTokens,pdfPlanTokens,recognizePlan,textOnlyImage} from '../plan-ocr.mjs';
-import {validateDesign} from '../house-core.mjs';
-import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs';
+import {textCandidates,suggestSpaces,inspectRegion,validateAnnotations,approvedAnnotations,restoreAnnotations,stairCandidates} from '../plan-semantic.mjs?v=20261207-fixes';
+import {ocrTokens,pdfPlanTokens,recognizePlan,textOnlyImage} from '../plan-ocr.mjs?v=20261207-fixes';
+import {validateDesign} from '../house-core.mjs?v=20261207-fixes';
+import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs?v=20261207-fixes';
 const token=(text,x=40,line=1)=>({text,line,confidence:91,bbox:{x0:x,x1:x+text.length*10,y0:50,y1:70}});
 assert.deepEqual(textCandidates([token('キッ'),token('チン',60)]).map(c=>c.kind),['kitchen']);
 assert.deepEqual(textCandidates([token('和室押入階段トイレ玄関LDK')]).map(c=>c.kind),['tatami','storage','stairs','wet','hall','room']);

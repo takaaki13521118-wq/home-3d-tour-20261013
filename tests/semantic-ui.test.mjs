@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {setupSemanticReview} from '../plan-semantic-ui.mjs';
+import {setupSemanticReview} from '../plan-semantic-ui.mjs?v=20261207-fixes';
 class Element{constructor(){this.value='';this.children=[];this.style={};}append(e){this.children.push(e);}replaceChildren(){this.children=[];}setAttribute(){}}
 const elements=new Map(),$=s=>{if(!elements.has(s))elements.set(s,new Element());return elements.get(s);};
 globalThis.document={querySelector:$,createElement:()=>new Element()};globalThis.window={confirm:()=>true};

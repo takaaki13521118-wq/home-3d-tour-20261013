@@ -1,5 +1,5 @@
-import {semanticKinds} from './plan-semantic.mjs?v=20261128-rooms';
-import {validateDesign} from './house-core.mjs?v=20261128-rooms';
+import {semanticKinds} from './plan-semantic.mjs?v=20261207-fixes';
+import {validateDesign} from './house-core.mjs?v=20261207-fixes';
 // Compact, versioned floor-plan fragment. Coordinates are stored at 0.1 mm.
 const SCALE=10000;
 const kinds=['wall','door','window'];
