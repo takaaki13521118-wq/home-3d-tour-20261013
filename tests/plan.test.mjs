@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {detectWalls,makePlanDesign,validatePlanDesign,planSpawn,planAllowed,rasterReviewNeeded,closestLine,addOpening,openParallelWalls} from '../plan-core.mjs?v=20261207-fixes';
-import {validateDesign,createDesignHistory,interiorStartRoom,designShareURL} from '../house-core.mjs?v=20261207-fixes';
+import {detectLayoutWalls,detectWalls,makePlanDesign,validatePlanDesign,planSpawn,planAllowed,rasterReviewNeeded,closestLine,addOpening,openParallelWalls} from '../plan-core.mjs?v=20261213-layout';
+import {validateDesign,createDesignHistory,interiorStartRoom,designShareURL} from '../house-core.mjs?v=20261213-layout';
 const width=240,height=180,data=new Uint8ClampedArray(width*height*4).fill(255);
 function rect(x,y,w,h){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){const p=(j*width+i)*4;data[p]=data[p+1]=data[p+2]=0;}}
 rect(20,20,200,4);rect(20,156,200,4);rect(20,20,4,140);rect(216,20,4,140);rect(118,20,4,80);rect(118,125,4,35);rect(50,60,8,8); // short text-like noise
@@ -40,7 +40,7 @@ console.log('PASS: raster wall detection, noise rejection, dimensions, plan vali
 
 const paired=[{x1:0,y1:20,x2:200,y2:20,kind:'wall'},{x1:0,y1:25,x2:200,y2:25,kind:'wall'},{x1:0,y1:50,x2:200,y2:50,kind:'wall'}];const opened=openParallelWalls(paired,{index:0,t:.5},30,'door',8);assert.equal(opened.filter(l=>l.kind==='door').length,2);assert.equal(opened.at(-1).y1,50);console.log('PASS: paired wall outlines receive matching openings');
 
-const {insertPlanDoor}=await import('../plan-core.mjs?v=20261207-fixes');
+const {insertPlanDoor}=await import('../plan-core.mjs?v=20261213-layout');
 const closed=[{x1:0,y1:50,x2:200,y2:50,kind:'wall'},{x1:200,y1:55,x2:0,y2:55,kind:'wall'}];
 const doorSpanOpened=insertPlanDoor(closed,{x:80,y:50},{x:120,y:50},6);
 assert.equal(doorSpanOpened.filter(l=>l.kind==='door').length,1);
@@ -60,3 +60,11 @@ const marginSpaces=planSpaces(marginPlan);assert.equal(marginSpaces.rooms.length
 for(const room of marginSpaces.rooms)assert(planAllowed(marginPlan,room.point.x,room.point.z));
 const openPlan={...marginPlan,walls:marginPlan.walls.slice(0,3)};assert.equal(planSpaces(openPlan).rooms.length,0);assert(planSpawn(openPlan));
 console.log('PASS: interior-first spawn with oversized image margins, room choices, open-plan fallback and clear entry points');
+
+const partitionImage = new Uint8ClampedArray(width*height*4).fill(255);
+paint(partitionImage, 40, 20, 3, 100);
+paint(partitionImage, 40, 60, 19, 3);
+paint(partitionImage, 90, 75, 19, 3);
+const partition = detectLayoutWalls({width,height,data:partitionImage});
+assert(partition.some(l=>l.x1===40 && l.x2===58 && l.y1===61), 'Keep short return at a junction');
+assert(!partition.some(l=>l.y1===76), 'Do not turn a detached furniture stroke into a wall');

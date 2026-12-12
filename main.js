@@ -1,13 +1,13 @@
-import {semanticKinds} from './plan-semantic.mjs?v=20261207-fixes';
+import {semanticKinds} from './plan-semantic.mjs?v=20261213-layout';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261207-fixes';
-import {shareURL,designFromHash} from './share-codec.mjs?v=20261207-fixes';
-import {setupDesignLibrary} from './design-library-ui.mjs?v=20261207-fixes';
-import {setupPlanImport} from './plan-import.mjs?v=20261207-fixes';
-import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261207-fixes';
+import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-layout';
+import {setupDesignLibrary} from './design-library-ui.mjs?v=20261213-layout';
+import {setupPlanImport} from './plan-import.mjs?v=20261213-layout';
+import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261213-layout';
 import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';
 import {bindJoystick,walkingVector} from './joystick.mjs?v=20261207-fixes';
-import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261207-fixes';
+import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261213-layout';
 import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
@@ -92,7 +92,39 @@ function restoreHistory(direction){clearSharedHash();const d=designHistory[direc
 function updateCurrentRoom(){let id=roomAt(camera.position.x,camera.position.z);if(custom?.d.version===2&&custom.space.rooms.length&&id&&spaceAt(custom.space,camera.position.x,camera.position.z)<0)id='planBoundary';if(id===locatedRoom)return;locatedRoom=id;const r=(custom?custom.views:roomViews)[id];if(id==='planBoundary')$('#location').textContent='出入口・部屋の境界';else if(r)$('#location').textContent=r.name;document.querySelectorAll('[data-room]').forEach(b=>b.classList.toggle('active',b.dataset.room===id));}
 
 const originalRoomsHTML=$('.room').innerHTML;
-function customVisibility(m){originalLights.visible=!custom;grid.visible=m!=='inside';$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut';}
+function updateFloorPlanView(m) {
+ const button = $('#floorPlanToggle');
+ const overlay = custom?.floorPlanOverlay;
+ button.hidden = !overlay || m !== 'cut';
+ if (!overlay) return;
+ overlay.visible = m === 'cut' && custom.showFloorPlan;
+ button.textContent = custom.showFloorPlan ? '床の原図を隠す' : '床に原図を表示';
+ button.setAttribute('aria-pressed', String(custom.showFloorPlan));
+}
+function attachFloorPlan(canvas) {
+ // Freeze the cropped page so subsequent editor changes cannot move the reference.
+ const copy = document.createElement('canvas');
+ copy.width = canvas.width;
+ copy.height = canvas.height;
+ copy.getContext('2d').drawImage(canvas, 0, 0);
+ const texture = new T.CanvasTexture(copy);
+ texture.colorSpace = T.SRGBColorSpace;
+ const material = new T.MeshBasicMaterial({map: texture});
+ const plane = new T.Mesh(new T.PlaneGeometry(custom.d.width, custom.d.depth), material);
+ plane.rotation.x = -Math.PI / 2;
+ plane.position.y = F + .004;
+ custom.low.add(plane);
+ custom.owned.add(material);
+ custom.floorPlanOverlay = plane;
+ custom.showFloorPlan = true;
+ updateFloorPlanView(mode);
+}
+$('#floorPlanToggle').onclick = () => {
+ if (!custom?.floorPlanOverlay) return;
+ custom.showFloorPlan = !custom.showFloorPlan;
+ updateFloorPlanView(mode);
+};
+function customVisibility(m){updateFloorPlanView(m);originalLights.visible=!custom;grid.visible=m!=='inside';$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut';}
 function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
 function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
  const W=d.width/2,D=d.depth/2,C=d.height;
@@ -116,7 +148,17 @@ function buildPlanDesign(d,record=true){
  const bounds=space.bounds,fw=bounds.maxX-bounds.minX,fd=bounds.maxZ-bounds.minZ,fx=(bounds.minX+bounds.maxX)/2,fz=(bounds.minZ+bounds.maxZ)/2;
  const outlines=[...new Map((d.roomsReviewed?d.annotations:[]).filter(a=>a.polygon).map(a=>[JSON.stringify(a.polygon),a.polygon])).values()];
  const polygonMesh=(p,y,material,group)=>{const shape=new T.Shape();shape.moveTo((p[0].x-.5)*d.width,-(p[0].y-.5)*d.depth);for(const a of p.slice(1))shape.lineTo((a.x-.5)*d.width,-(a.y-.5)*d.depth);shape.closePath();const mesh=new T.Mesh(new T.ShapeGeometry(shape),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=y;mesh.receiveShadow=true;group.add(mesh);return mesh;};
- if(outlines.length){for(const p of outlines)polygonMesh(p,F,floorMat,low);}else{b(fw,.4,fd,fx,.2,fz,concrete);b(fw,.16,fd,fx,F-.08,fz,floorMat);}b(130,.1,130,0,-.12,0,concrete);
+ if(outlines.length){
+  const tatamiFloor = mat('#b8b588');
+  owned.add(tatamiFloor);
+  const finishes = new Map();
+  for (const room of d.annotations) {
+   if (!room.polygon) continue;
+   const material = {wet: tile, tatami: tatamiFloor}[room.kind];
+   if (material) finishes.set(JSON.stringify(room.polygon), material);
+  }
+  for(const p of outlines)polygonMesh(p,F,finishes.get(JSON.stringify(p)) ?? floorMat,low);
+ }else{b(fw,.4,fd,fx,.2,fz,concrete);b(fw,.16,fd,fx,F-.08,fz,floorMat);}b(130,.1,130,0,-.12,0,concrete);
  for(const w of d.walls){const length=Math.hypot(w.x2-w.x1,w.z2-w.z1),x=(w.x1+w.x2)/2,z=(w.z1+w.z2)/2,angle=-Math.atan2(w.z2-w.z1,w.x2-w.x1);
   const wb=(h,depth,y,m,g)=>{const mesh=b(length,h,depth,x,y,z,m,g);mesh.rotation.y=angle;};
   const piece=(lo,hi)=>{for(const [a,e,g] of [[lo,Math.min(hi,1.15),low],[Math.max(lo,1.15),hi,high]])if(e>a)wb(e-a,d.thickness,F+(a+e)/2,wallMaterial,g);};
@@ -129,7 +171,15 @@ function buildPlanDesign(d,record=true){
    const leaf=b(.035,doorHeight-.07,Math.max(.1,length-.09),-length/2+.055,(doorHeight-.07)/2,(length-.09)/2,wood,frame);
    leaf.userData.planDoor=true;
   }
-  else if(w.kind==='window'){const upperHeight=Math.min(2,d.height-.1);piece(0,.85);piece(upperHeight,d.height);wb(upperHeight-.85,.04,F+(upperHeight+.85)/2,glass,high);}
+  else if(w.kind==='window'){const upperHeight=Math.min(2,d.height-.1);piece(0,.85);piece(upperHeight,d.height);wb(upperHeight-.85,.04,F+(upperHeight+.85)/2,glass,high);
+   const frame = new T.Group();
+   frame.position.set(x,F,z);
+   frame.rotation.y = angle;
+   high.add(frame);
+   const rail = Math.min(.045, length / 4);
+   for (const end of [-1, 1]) b(rail,upperHeight-.85,.065,end*(length-rail)/2,(upperHeight+.85)/2,0,dark,frame);
+   b(length,rail,.075,0,upperHeight-rail/2,0,dark,frame);
+   wb(rail,d.thickness+.035,F+.85,wood,low);}
   else piece(0,d.height);
   if(w.kind!=='door')wb(.075,d.thickness+.025,F+.0375,white,low);
  }
@@ -225,6 +275,6 @@ function readSharedLocation(initial=false){
 window.addEventListener('hashchange',()=>readSharedLocation());
 readSharedLocation(true);
 
-setupPlanImport({getDesign:()=>custom?.d,onBuild:(d,{automatic=false}={})=>{buildDesign(d);showToast(automatic?'概略3Dを自動生成しました。メニューから壁線・実寸を確認できます。':'図面から3Dモデルを更新しました');},onOpen:()=>{planDialogOpen=true;resetInput();orbit.enabled=false;},onClose:()=>{planDialogOpen=false;resetInput();orbit.enabled=mode!=='inside';}});
+setupPlanImport({getDesign:()=>custom?.d,onBuild:(d,{automatic=false,floorPlan=null,inferredOpenings=0}={})=>{buildDesign(d);if(floorPlan)attachFloorPlan(floorPlan);showToast(inferredOpenings ? '建具を'+inferredOpenings+'か所仮表示しました。窓・引戸の種類を原図と照合してください。' : automatic?'概略3Dを自動生成しました。メニューから壁線・実寸を確認できます。':'図面から3Dモデルを更新しました');},onOpen:()=>{planDialogOpen=true;resetInput();orbit.enabled=false;},onClose:()=>{planDialogOpen=false;resetInput();orbit.enabled=mode!=='inside';}});
 
 setupDesignLibrary({getDesign:()=>custom?.d,onLoad:d=>{fillDesign(d);buildDesign(d);},onDownload:downloadDesign,notify:showToast,onOpen:()=>{planDialogOpen=true;resetInput();orbit.enabled=false;},onClose:()=>{planDialogOpen=false;resetInput();orbit.enabled=mode!=='inside';}});

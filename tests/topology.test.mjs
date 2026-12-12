@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {traceRooms,polygonArea,inPolygon,checkPolygon,interiorPoint,wallsFromRooms,openingCandidates,roomConnections} from '../plan-topology.mjs?v=20261207-fixes';
-import {makePlanDesign,planAllowed,planSpawn,planSolids,planEditorSnapshot} from '../plan-core.mjs?v=20261207-fixes';
-import {approvedAnnotations,restoreAnnotations,suggestSpaces} from '../plan-semantic.mjs?v=20261207-fixes';
-import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs?v=20261207-fixes';
+import {traceRooms,polygonArea,inPolygon,checkPolygon,interiorPoint,wallsFromRooms,openingCandidates,roomConnections} from '../plan-topology.mjs?v=20261213-layout';
+import {makePlanDesign,planAllowed,planSpawn,planSolids,planEditorSnapshot} from '../plan-core.mjs?v=20261213-layout';
+import {approvedAnnotations,restoreAnnotations,suggestSpaces} from '../plan-semantic.mjs?v=20261213-layout';
+import {encodePlanFragment,decodePlanFragment} from '../share-codec.mjs?v=20261213-layout';
 import {findWalkRoute} from '../route-core.mjs?v=20261207-fixes';
 const lines=p=>p.map((a,i)=>({x1:a.x,y1:a.y,x2:p[(i+1)%p.length].x,y2:p[(i+1)%p.length].y,kind:'wall'}));
 const rect=(l,t,r,b)=>[{x:l,y:t},{x:r,y:t},{x:r,y:b},{x:l,y:b}];
@@ -35,7 +35,7 @@ const route=findWalkRoute({x:-1.4,z:-.5},{x:.6,z:-.5},{walkable:allowed,minX:-2.
 const concave=candidate('L字室',lShape);const ld=makePlanDesign(wallsFromRooms([concave]),500,500,{width:5,annotations:approvedAnnotations([concave],500,500),roomsReviewed:true});assert(!planAllowed(ld,.6,.6),'L-shaped recess is outside');assert(planAllowed(ld,-1,-1));
 console.log('PASS: L-shaped topology, furniture islands, missing boundaries, polygon validation, shared rooms, door/window review, reconstruction, persisted outlines and actual walk route');
 
-const {openingSymbolEvidence}=await import('../plan-topology.mjs?v=20261207-fixes');
+const {openingSymbolEvidence}=await import('../plan-topology.mjs?v=20261213-layout');
 const arcImage={width:160,height:160,data:new Uint8ClampedArray(160*160*4).fill(255)};
 for(let i=0;i<=200;i++){const a=i/200*Math.PI/2,x=Math.round(30+80*Math.cos(a)),y=Math.round(30+80*Math.sin(a));arcImage.data.fill(0,(y*160+x)*4,(y*160+x)*4+3);}
 assert.match(openingSymbolEvidence(arcImage,{x1:30,y1:30,x2:110,y2:30}),/円弧/);assert.equal(openingSymbolEvidence({...arcImage,data:new Uint8ClampedArray(160*160*4).fill(255)},{x1:30,y1:30,x2:110,y2:30}),'壁の切れ目');
@@ -51,3 +51,11 @@ const clippedRoom=candidate('小室',rect(10,190,210,210));
 assert.throws(()=>wallsFromRooms([clippedRoom],[{x1:210,y1:155,x2:210,y2:245,kind:'door'}]),/輪郭から外れ/);
 assert.throws(()=>wallsFromRooms([hall],[door,{...door,kind:'window'}]),/重な/);
 console.log('PASS: split opening coverage, partial opening rejection and conflicting door/window rejection');
+
+const pixels = new Uint8ClampedArray(100*80*4).fill(255);
+for (const y of [38,42]) for(let x=30;x<=70;x++) pixels.fill(192,(y*100+x)*4,(y*100+x)*4+3);
+const rails = [{x1:2,y1:40,x2:30,y2:40,kind:'wall'},{x1:70,y1:40,x2:98,y2:40,kind:'wall'}];
+const raster = {width:100,height:80,data:pixels};
+assert.equal(openingCandidates(rails,.05,.05,raster)[0]?.kind,'window');
+pixels.fill(255);
+assert.equal(openingCandidates(rails,.05,.05,raster).length,0,'A blank wide gap provides no window evidence');

@@ -127,20 +127,65 @@ export function openingSymbolEvidence(image,o){
  let best=0;for(const reverse of [false,true])for(const side of [-1,1]){const x=reverse?o.x2:o.x1,y=reverse?o.y2:o.y1,sign=reverse?-1:1;let hits=0;for(let k=1;k<=18;k++){const a=k/19*Math.PI/2;hits+=ink(x+sign*ux*len*Math.cos(a)-side*uy*len*Math.sin(a),y+sign*uy*len*Math.cos(a)+side*ux*len*Math.sin(a))?1:0;}best=Math.max(best,hits/18);}
  return best>=.83?'開閉円弧らしい線と壁の切れ目（要確認）':'壁の切れ目';
 }
+// Twin pale rails often survive in the original raster even when the dark-wall
+// pass omits an entire window. Compare each rail with the valley between them.
+function hasRasterRails(image, segment) {
+ if (!image?.data) return false;
+ const horizontal = segment.y1 === segment.y2;
+ const start = horizontal ? segment.x1 : segment.y1;
+ const end = horizontal ? segment.x2 : segment.y2;
+ const at = Math.round(horizontal ? segment.y1 : segment.x1);
+ const radius = Math.min(8, Math.max(3, Math.round((end - start) * .12)));
+ const profiles = [];
+ for (let offset = -radius; offset <= radius; offset++) {
+  const values = [];
+  for (let sample = 1; sample <= 24; sample++) {
+   const along = Math.round(start + (end - start) * (.1 + .8 * sample / 25));
+   const x = horizontal ? along : at + offset, y = horizontal ? at + offset : along;
+   if (x < 0 || y < 0 || x >= image.width || y >= image.height) return false;
+   const index = (y * image.width + x) * 4, pixels = image.data;
+   const grey = (pixels[index] + pixels[index+1] + pixels[index+2]) / 3;
+   values.push(255 - (255-grey) * pixels[index+3] / 255);
+  }
+  profiles.push(values);
+ }
+ for (let left = 0; left < profiles.length - 2; left++) {
+  for (let right = left + 2; right < profiles.length; right++) {
+   if (left > radius || right < radius) continue;
+   const middle = profiles[Math.floor((left + right) / 2)];
+   const hits = middle.filter((v,i) => {
+    const rail = Math.max(profiles[left][i], profiles[right][i]);
+    return rail < 222 && v - rail > 15;
+   });
+   if (hits.length >= 20) return true;
+  }
+ }
+ return false;
+}
 export function openingCandidates(lines,metresPerPixel,scaleY=metresPerPixel,image=null){
  if(!Number.isFinite(metresPerPixel)||metresPerPixel<=0)return [];
  const result=[];for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){
   const a=lines[i],b=lines[j];if(a.kind!=='wall'||b.kind!=='wall')continue;
   const horiz=Math.abs(a.y1-a.y2)<.5&&Math.abs(b.y1-b.y2)<.5&&Math.abs(a.y1-b.y1)<2,vert=Math.abs(a.x1-a.x2)<.5&&Math.abs(b.x1-b.x2)<.5&&Math.abs(a.x1-b.x1)<2;if(!horiz&&!vert)continue;
   const aa=[horiz?a.x1:a.y1,horiz?a.x2:a.y2].sort((a,b)=>a-b),bb=[horiz?b.x1:b.y1,horiz?b.x2:b.y2].sort((a,b)=>a-b);let lo,hi;if(aa[1]<bb[0]){lo=aa[1];hi=bb[0];}else if(bb[1]<aa[0]){lo=bb[1];hi=aa[0];}else continue;
-  const width=(hi-lo)*(horiz?metresPerPixel:scaleY);if(width<.55||width>1.8)continue;
+  const width=(hi-lo)*(horiz?metresPerPixel:scaleY);if(width<.35||width>3.2)continue;
   const at=horiz?(a.y1+b.y1)/2:(a.x1+b.x1)/2,l=horiz?{x1:lo,y1:at,x2:hi,y2:at}:{x1:at,y1:lo,x2:at,y2:hi};
+  // Only consider adjacent runs, even where the midpoint happens to be clear.
+  const obstructed = lines.some(s => {
+   if (s === a || s === b) return false;
+   const [n1,n2,u1,u2] = horiz ? [s.y1,s.y2,s.x1,s.x2] : [s.x1,s.x2,s.y1,s.y2];
+   return Math.abs(n1-at)<2 && Math.abs(n2-at)<2 &&
+    Math.min(hi, Math.max(u1,u2)) - Math.max(lo, Math.min(u1,u2)) > 2;
+  });
+  if (obstructed) continue;
+  const rails = hasRasterRails(image,l);
+  if (!rails && (width<.55 || width>1.8)) continue;
   const mx=(l.x1+l.x2)/2,my=(l.y1+l.y2)/2;
   if(lines.some(s=>{const dx=s.x2-s.x1,dy=s.y2-s.y1,t=((mx-s.x1)*dx+(my-s.y1)*dy)/(dx*dx+dy*dy);return t>0&&t<1&&Math.hypot(mx-s.x1-t*dx,my-s.y1-t*dy)<2;}))continue;
   if(result.some(s=>Math.hypot(s.x1-l.x1,s.y1-l.y1)+Math.hypot(s.x2-l.x2,s.y2-l.y2)<6))continue;
   const nearbyParallel=lines.filter(s=>{const dx=s.x2-s.x1,dy=s.y2-s.y1;if(horiz?Math.abs(dy)>.5:Math.abs(dx)>.5)return false;const distance=Math.abs((horiz?s.y1:s.x1)-at),lo2=Math.min(horiz?s.x1:s.y1,horiz?s.x2:s.y2),hi2=Math.max(horiz?s.x1:s.y1,horiz?s.x2:s.y2);return distance>2&&distance<.2/metresPerPixel&&Math.min(hi,hi2)-Math.max(lo,lo2)>(hi-lo)*.65;}).length;
-  const evidence=openingSymbolEvidence(image,l)+(nearbyParallel>=2?'／引き戸・窓に似た平行線（種類は要確認）':'');
-  result.push({...l,kind:'door',width,evidence,state:'pending'});
+  const evidence=(rails?'原図の二重線（窓・引戸を要確認）':openingSymbolEvidence(image,l))+(nearbyParallel>=2?'／引き戸・窓に似た平行線（種類は要確認）':'');
+  result.push({...l,kind:rails?'window':'door',width,evidence,state:'pending'});
  }return result.slice(0,60);
 }
 

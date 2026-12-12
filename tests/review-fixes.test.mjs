@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {wallsFromRooms,traceRooms,inPolygon} from '../plan-topology.mjs?v=20261207-fixes';
+import {wallsFromRooms,traceRooms,inPolygon} from '../plan-topology.mjs?v=20261213-layout';
 import {clipCADLines} from '../cad-core.mjs?v=20261207-fixes';
 const rect=(l,t,r,b)=>[{x:l,y:t},{x:r,y:t},{x:r,y:b},{x:l,y:b}];
 const candidate=(id,p)=>({id,name:id,state:'accepted',kind:'room',polygon:p,x:(p[0].x+p[2].x)/2,y:(p[0].y+p[2].y)/2});
@@ -26,13 +26,13 @@ console.log('PASS: measured rebuild tolerance, shared wall deduplication, full o
 // Replay Claude's synthetic nine-room geometry rather than only tiny rectangles.
 const fs=await import('node:fs');
 const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/house-c-review.json',import.meta.url),'utf8'));
-const {prepareRoomRebuild}=await import('../plan-topology.mjs?v=20261207-fixes');
+const {prepareRoomRebuild}=await import('../plan-topology.mjs?v=20261213-layout');
 const options={scale:fixture.width/fixture.source.w,scaleY:fixture.width*fixture.aspect/fixture.source.h,tolerance:.05};
 const prepared=prepareRoomRebuild(fixture.candidates,fixture.lines.filter(l=>l.kind!=='wall'),options);
 assert(prepared.lines.some(l=>l.kind==='door'));assert.equal(prepared.candidates.filter(c=>c.state==='accepted').length,9);
 assert.equal(clipCADLines(fixture.originalDetectedLines,150,150,764,509,{boundaryTolerance:1.5}).length,24);
 const recovered=traceRooms(fixture.lines,fixture.source.w,fixture.source.h);
-for(const [name,min,max]of [['LDK',22,24],['階段',3,4]]){const c=fixture.candidates.find(c=>c.name===name),r=recovered.find(r=>inPolygon(r.polygon,c.x,c.y));assert(r,name+' not found');const area=Math.abs((await import('../plan-topology.mjs?v=20261207-fixes')).polygonArea(r.polygon))*options.scale*options.scaleY;assert(area>min&&area<max,name+' leaked across its opening');}
+for(const [name,min,max]of [['LDK',22,24],['階段',3,4]]){const c=fixture.candidates.find(c=>c.name===name),r=recovered.find(r=>inPolygon(r.polygon,c.x,c.y));assert(r,name+' not found');const area=Math.abs((await import('../plan-topology.mjs?v=20261213-layout')).polygonArea(r.polygon))*options.scale*options.scaleY;assert(area>min&&area<max,name+' leaked across its opening');}
 console.log('PASS: Claude house C manual nine-room rebuild, all 24 cropped lines, separate LDK and stair boundaries');
 
 // A resize must use the last stable image center, not a scroll-clamped position.

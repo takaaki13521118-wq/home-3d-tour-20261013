@@ -1,21 +1,21 @@
 // DOM/canvas doubles exercise the upload/edit/build wiring, not browser rendering.
 import assert from 'node:assert/strict';
-import {setupPlanImport} from '../plan-import.mjs?v=20261207-fixes';
-import {validateDesign} from '../house-core.mjs?v=20261207-fixes';
+import {setupPlanImport} from '../plan-import.mjs?v=20261213-layout';
+import {validateDesign} from '../house-core.mjs?v=20261213-layout';
 class Element{get selectedOptions(){return this.children.filter(o=>o.selected);}constructor(){this.value='';this.checked=false;this.style={};this.handlers={};this.children=[];}addEventListener(t,f){this.handlers[t]=f;}append(e){this.children.push(e);}replaceChildren(){this.children=[];}getBoundingClientRect(){return {left:0,top:0,width:240,height:180};}setPointerCapture(){}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}}
 function pixels(){const data=new Uint8ClampedArray(240*180*4).fill(255);for(let y=20;y<160;y++)for(let x=20;x<220;x++)if(x<24||x>215||y<24||y>155){const i=(y*240+x)*4;data[i]=data[i+1]=data[i+2]=0;}return data;}
 class Canvas extends Element{constructor(){super();this.width=240;this.height=180;this.data=pixels();}getContext(){const c=this;return {drawImage(img){if(img.data)c.data=img.data.slice();},fillRect(){c.data=new Uint8ClampedArray(c.width*c.height*4).fill(255);},getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const src=((y+j)*c.width+x+i)*4;data.set(c.data.slice(src,src+4),(j*w+i)*4);}return {width:w,height:h,data};},putImageData(d){c.data=d.data.slice();},beginPath(){},moveTo(){},lineTo(){},stroke(){c.strokes??=[];c.strokes.push(this.strokeStyle);},arc(){},fill(){}};}}
 const elements=new Map();const $=s=>{if(!elements.has(s))elements.set(s,['#planCanvas','#planOriginalCanvas'].includes(s)?new Canvas():new Element());return elements.get(s);};
 globalThis.document={querySelector:$,createElement:t=>t==='canvas'?new Canvas():new Element()};globalThis.window={confirm:()=>true};let imagePixels=pixels();globalThis.Image=class{constructor(){this.naturalWidth=240;this.naturalHeight=180;this.data=imagePixels;}async decode(){}};
 for(const [id,value]of Object.entries({planWidth:'12',planHeight:'2.6',planThickness:'.12',planRoof:'none',planThreshold:'155',planMinLength:'24',planKnownLength:'5',planTool:'erase',planDoorWidth:'.9',planWindowWidth:'1.6'}))$('#'+id).value=value;
-let result,opened=0,closed=0,currentDesign=null;
+let builtOptions,result,opened=0,closed=0,currentDesign=null;
 const pdfLib={GlobalWorkerOptions:{},getDocument(){return {destroy:async()=>{},promise:Promise.resolve({numPages:2,getPage:async()=>({getViewport:()=>({width:240,height:180}),render({canvasContext}){canvasContext.drawImage({data:pixels()});return {promise:Promise.resolve(),cancel(){}};}})})};}};
 let semanticOCR=async()=>[];
-setupPlanImport({readOCR:(...a)=>semanticOCR(...a),getDesign:()=>currentDesign,onBuild:d=>result=validateDesign(d),onOpen:()=>opened++,onClose:()=>closed++,loadPDF:async()=>pdfLib,loadCAD:async file=>({format:file.name.split('.').pop(),doc:{header:{$INSUNITS:4},entities:[{type:"LWPOLYLINE",layer:"Walls",shape:true,vertices:[{x:0,y:0},{x:8000,y:0},{x:8000,y:6000},{x:0,y:6000}]},{type:"LINE",layer:"Dims",vertices:[{x:0,y:-1000},{x:8000,y:-1000}]}]}})});
+setupPlanImport({readOCR:(...a)=>semanticOCR(...a),getDesign:()=>currentDesign,onBuild:(d,options)=>{builtOptions=options;result=validateDesign(d);},onOpen:()=>opened++,onClose:()=>closed++,loadPDF:async()=>pdfLib,loadCAD:async file=>({format:file.name.split('.').pop(),doc:{header:{$INSUNITS:4},entities:[{type:"LWPOLYLINE",layer:"Walls",shape:true,vertices:[{x:0,y:0},{x:8000,y:0},{x:8000,y:6000},{x:0,y:6000}]},{type:"LINE",layer:"Dims",vertices:[{x:0,y:-1000},{x:8000,y:-1000}]}]}})});
 $('#openPlanImport').onclick();assert.equal(opened,1);assert.equal($('#planDialog').open,true);
 const file=new Blob(['fixture'],{type:'image/png'});file.name='平面図.png';
 await $('#planFile').onchange({target:{files:[file],value:'file'}});assert.equal($('#planBuild').disabled,false);assert.match($('#planCount').textContent,/4 本/);
-$('#planBuild').onclick();assert.equal(result.version,2);assert.equal(result.width,12);assert.equal(result.depth,9);assert.equal(result.walls.length,4);assert.equal(closed,1);
+assert.equal($('#planQuick3D').hidden,false);$('#planQuick3D').onclick();assert.equal(builtOptions.floorPlan.width,240);assert.equal(builtOptions.floorPlan.height,180);assert.equal(result.floorPlan,undefined);assert.equal(result.version,2);assert.equal(result.width,12);assert.equal(result.depth,9);assert.equal(result.walls.length,4);assert.equal(closed,1);
 const click=(x,y)=>{const e={pointerId:1,clientX:x,clientY:y,preventDefault(){}};$('#planCanvas').handlers.pointerdown(e);$('#planCanvas').handlers.pointerup(e);};
 $('#planTool').value='wall';click(120,24);click(120,155);$('#planBuild').onclick();assert.equal(result.walls.length,5);
 $('#planUndo').onclick();$('#planBuild').onclick();assert.equal(result.walls.length,4);$('#planRedo').onclick();$('#planBuild').onclick();assert.equal(result.walls.length,5);
@@ -60,9 +60,9 @@ for(const ext of ['dxf','dwg','jww']){
  const f=new Blob(['cad']);f.name='house.'+ext;
  await $('#planFile').onchange({target:{files:[f],value:'file'}});
  assert.equal(result,null);assert.equal($('#planDialog').open,true);assert.equal($('#cadOptions').hidden,false);
- assert.equal($('#cadLayers').selectedOptions.length,1);assert.equal($('#cadLayers').selectedOptions[0].value,'Walls');
+ assert.equal($('#planQuick3D').hidden,true);assert.equal($('#cadLayers').selectedOptions.length,1);assert.equal($('#cadLayers').selectedOptions[0].value,'Walls');
  if(ext==='jww'){$('#cadScale').value='1';$('#cadApply').onclick();}
- $('#planBuild').onclick();assert.equal(result?.version,2);assert.equal(result.walls.length,4);assert(Math.abs(result.walls[0].x2-result.walls[0].x1-8)<.001);
+ $('#planBuild').onclick();assert.equal(result?.version,2);assert.equal(builtOptions.floorPlan,null);assert.equal(result.walls.length,4);assert(Math.abs(result.walls[0].x2-result.walls[0].x1-8)<.001);
 }
 $('#openPlanImport').onclick();$('#cadUnit').value='1';$('#cadUnit').onchange();assert.equal($('#planBuild').disabled,true);
 $('#cadUnit').value='0.001';$('#cadApply').onclick();assert.equal($('#planBuild').disabled,false);
@@ -264,7 +264,7 @@ console.log('PASS: PDF page replacement confirmation, failure/cancellation rollb
 // Opening a saved/shared model before any import must populate the editor.
 const savedModel=structuredClone(result);savedModel.name='初回の保存案';currentDesign=savedModel;
 elements.clear();for(const [id,value]of Object.entries({planWidth:'10',planHeight:'2.6',planThickness:'.12',planRoof:'none',planThreshold:'155',planMinLength:'24',planKnownLength:'5'}))$('#'+id).value=value;
-setupPlanImport({getDesign:()=>currentDesign,onBuild:d=>result=validateDesign(d),onOpen(){},onClose(){},readOCR:async()=>[]});
+setupPlanImport({getDesign:()=>currentDesign,onBuild:(d,options)=>{builtOptions=options;result=validateDesign(d);},onOpen(){},onClose(){},readOCR:async()=>[]});
 $('#openPlanImport').onclick();assert.match($('#planSourceInfo').textContent,/初回の保存案/);assert.equal($('#planBuild').disabled,false);
 $('#planTool').value='wall';click(120,24);click(120,155);const savedDraftCount=$('#planCount').textContent;
 $('#closePlanImport').onclick();$('#openPlanImport').onclick();assert.equal($('#planCount').textContent,savedDraftCount,'Reopening the same model must retain its unbuilt edits');

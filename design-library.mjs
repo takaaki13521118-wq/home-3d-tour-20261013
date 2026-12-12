@@ -1,4 +1,4 @@
-import {validateDesign} from './house-core.mjs?v=20261207-fixes';
+import {validateDesign} from './house-core.mjs?v=20261213-layout';
 export const LIBRARY_KEY='home3dSavedDesignsV1';
 export const LIBRARY_LIMIT=20;
 const clone=v=>JSON.parse(JSON.stringify(v));

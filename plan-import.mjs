@@ -1,13 +1,14 @@
+import {openingCandidates} from './plan-topology.mjs?v=20261213-layout';
 import {setupPlanComparison} from './plan-compare.mjs?v=20261207-fixes';
 import {setupPlanGuide} from './plan-guide.mjs?v=20261207-fixes';
-import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261207-fixes';
-import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261207-fixes';
+import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261213-layout';
+import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261213-layout';
 import {pdfPlanTokens} from './plan-ocr.mjs?v=20261207-fixes';
 import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs?v=20261207-fixes';
 import {readCAD} from './cad-runtime.mjs?v=20261207-fixes';
 import {chooseFloorPlanPage} from './plan-pages.mjs?v=20261207-fixes';
 import {reviewRect,excludePlanRegions,cropReviewRegions} from './plan-review.mjs?v=20261207-fixes';
-import {insertPlanDoor,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=20261207-fixes';
+import {insertPlanDoor,detectLayoutWalls,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=20261213-layout';
 const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 let pdfModuleRetry=0;
 export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadCAD=readCAD,readOCR,loadPDF=()=>import(PDF_BASE+'build/pdf.mjs'+(pdfModuleRetry?'?retry='+pdfModuleRetry:''))}){
@@ -37,6 +38,8 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   const locked=busy||!!semantic?.busy||!!semantic?.isDrawing;
   const ready=source.width>=8;
   $('#planAutoPreview').disabled=locked||$('#planReadLabels').checked;
+  $('#planQuick3D').hidden = !ready || !!cad || fromModel;
+  $('#planQuick3D').disabled = !!buildIssue(!!semantic?.pending || needsRoomRebuild);
   const issue=buildIssue();$('#planBuild').disabled=!!issue;
   $('#planBuildReason').textContent=issue;$('#planBuildReason').hidden=!issue;
   $('#planReviewPending').hidden=!semantic?.pending;$('#planReviewPending').disabled=locked;
@@ -110,7 +113,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  function detect(){
   if(fromModel){status('この編集は3Dの壁を直接扱います。再解析は不要です。');return;}
   if(cad){applyCAD();return;}
-  const candidate=detectWalls(sx.getImageData(0,0,source.width,source.height),{threshold:+$('#planThreshold').value,minLength:+$('#planMinLength').value,merge:Math.max(2,Math.min(source.width,source.height)*.012),minStroke:$('#planThinLines').checked?1:2});
+  const candidate=detectLayoutWalls(sx.getImageData(0,0,source.width,source.height),{threshold:+$('#planThreshold').value,minLength:+$('#planMinLength').value,merge:Math.max(2,Math.min(source.width,source.height)*.012),minStroke:$('#planThinLines').checked?1:2});
   history();roomsReviewed=false;lines=exclude(candidate,exclusions).lines;pending=null;exclusionPreview=null;draw();status(rasterReviewNeeded(lines)?`${lines.length}本の線を検出しました。寸法線や家具が混ざっている可能性があるため、自動3D化を止めました。「建物だけ切り抜く」で建物の対角2点を選び、不要な線を確認してください。`:(lines.length?'線を自動検出しました。寸法線や家具の線は削除し、実寸を設定して「修正を反映して3Dを表示」を押してください。':'壁の線が見つかりません。読み取り濃さを上げるか、「壁を追加」で補ってください。'));
  }
  function applyCAD(){
@@ -148,11 +151,21 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    onOpen();dialog.showModal();
   }catch(e){status(e.message);if(!dialog.open){onOpen();dialog.showModal();}}
  }
- function buildPreview(automatic=false,wallsOnly=false){
+ function buildPreview(automatic=false,wallsOnly=false,estimateOpenings=false){
   const issue=buildIssue(wallsOnly,automatic);if(issue){status(issue);return;}
   if(automatic&&($('#planReadLabels').checked||!dialog.open||!$('#planAutoPreview').checked||!lines.length||!cad&&!fromModel&&rasterReviewNeeded(lines)))return;
-  try{const d=makePlanDesign(lines,source.width,source.height,{name:$('#planName').value,width:+$('#planWidth').value,depth:sourceAspect===null?undefined:+$('#planWidth').value*sourceAspect,wall:sourceWall,height:+$('#planHeight').value,thickness:+$('#planThickness').value,roof:$('#planRoof').value,roomsReviewed:!wallsOnly&&roomsReviewed,annotations:wallsOnly?[]:semantic.annotations()});
-   onBuild(d,{automatic});lastBuiltDesign=JSON.stringify(d);status('3Dを生成しました。ページ・壁線・実寸を確認し、必要に応じて修正して更新してください。');$('#openPlanImport').textContent='図面を選ぶ・読取結果を修正';setBusy(false);dialog.close();
+  try{
+   let modelLines = lines;
+   if (estimateOpenings && !roomsReviewed && !cad && !fromModel) {
+    const width = +$('#planWidth').value;
+    const scaleY = width * (sourceAspect ?? source.height/source.width) / source.height;
+    const pixels = sx.getImageData(0,0,source.width,source.height);
+    const guesses = openingCandidates(lines,width/source.width,scaleY,pixels)
+     .filter(o => o.kind === 'window' || o.evidence.includes('開閉円弧'));
+    if (guesses.length + lines.length <= 400) modelLines = lines.concat(guesses);
+   }
+   const d=makePlanDesign(modelLines,source.width,source.height,{name:$('#planName').value,width:+$('#planWidth').value,depth:sourceAspect===null?undefined:+$('#planWidth').value*sourceAspect,wall:sourceWall,height:+$('#planHeight').value,thickness:+$('#planThickness').value,roof:$('#planRoof').value,roomsReviewed:!wallsOnly&&roomsReviewed,annotations:wallsOnly?[]:semantic.annotations()});
+   onBuild(d,{automatic, inferredOpenings: modelLines.length-lines.length, floorPlan: cad || fromModel ? null : source});lastBuiltDesign=JSON.stringify(d);status('3Dを生成しました。ページ・壁線・実寸を確認し、必要に応じて修正して更新してください。');$('#openPlanImport').textContent='図面を選ぶ・読取結果を修正';setBusy(false);dialog.close();
   }catch(e){status('3D化できませんでした。壁線と寸法を修正してください。'+e.message);}
  }
  async function renderPage({auto=false,unconfirmed=false}={}){
@@ -268,6 +281,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  for(const id of ['cadLayers','cadUnit','cadScale'])$('#'+id).onchange=()=>{cadDirty=true;controls();status('設定を変更しました。「CAD設定を反映」で線と実寸を更新してください。');};
  $('#editCurrentPlan').onclick=editCurrentModel;$('#planKnownLength').addEventListener('input',applyCalibration);$('#planWidth').addEventListener('input',()=>{calibration=null;const width=+$('#planWidth').value;if(Number.isFinite(width)&&width>=1&&width<=60)hasPhysicalScale=true;draw();});
  $('#planReadLabels').onchange=controls;$('#planBuild').onclick=()=>buildPreview(false);
+ $('#planQuick3D').onclick=()=>buildPreview(false, !!semantic.pending || needsRoomRebuild, true);
  $('#planBuildWalls').onclick=()=>buildPreview(false,true);
  $('#planReviewPending').onclick=()=>semantic.reviewPending();
  $('#openPlanImport').onclick=()=>{const current=getDesign();if(current?.version===2&&(lastBuiltDesign?JSON.stringify(current)!==lastBuiltDesign:!hasSource)){editCurrentModel();return;}safeTool();draw();onOpen();dialog.showModal();};$('#closePlanImport').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{semantic.cancel();cancelRead();pending=null;pointer=null;exclusionPreview=null;onClose();});

@@ -1,5 +1,5 @@
-import {traceRooms,inPolygon,polygonBounds,checkPolygon,interiorPoint} from './plan-topology.mjs?v=20261207-fixes';
-import {semanticKinds,suggestSpaces,inspectRegion,approvedAnnotations,restoreAnnotations} from './plan-semantic.mjs?v=20261207-fixes';
+import {traceRooms,inPolygon,polygonBounds,checkPolygon,interiorPoint} from './plan-topology.mjs?v=20261213-layout';
+import {semanticKinds,suggestSpaces,inspectRegion,approvedAnnotations,restoreAnnotations} from './plan-semantic.mjs?v=20261213-layout';
 import {recognizePlan} from './plan-ocr.mjs?v=20261207-fixes';
 export function setupSemanticReview({getSource,getLines,changed,setTool,previewExclusion,readOCR=recognizePlan}){
  const $=s=>document.querySelector(s);let candidates=[],selected=null,busy=false,abort=null,job=0,pdfTokens=[],drawing=[],drawingOwner=null;

@@ -1,5 +1,5 @@
-import {inPolygon} from './plan-topology.mjs?v=20261207-fixes';
-import {validateAnnotations} from './plan-semantic.mjs?v=20261207-fixes';
+import {inPolygon} from './plan-topology.mjs?v=20261213-layout';
+import {validateAnnotations} from './plan-semantic.mjs?v=20261213-layout';
 import {planSpaces} from './plan-space.mjs?v=20261207-fixes';
 // Local, deterministic line detection. This is not semantic room/door recognition.
 export function detectWalls(image,{threshold=155,minLength=28,merge=5,minStroke=2}={}){
@@ -30,6 +30,40 @@ export function detectWalls(image,{threshold=155,minLength=28,merge=5,minStroke=
  if(result.length>400)throw Error('線が多すぎます。建物だけを切り抜くか、最短の壁を長く設定してください。');
  return result;
 }
+// Attach short wall returns at a corner, or on the same track as a longer wall.
+export function detectLayoutWalls(image, options = {}) {
+ const main = detectWalls(image, options);
+ const minimum = options.minLength ?? 28;
+ const shortMinimum = Math.max(10, Math.round(minimum * .4));
+ if (!main.length || minimum <= shortMinimum || options.minStroke === 1) return main;
+ let detail;
+ try {
+  detail = detectWalls(image, {...options, minLength: shortMinimum});
+ } catch {
+  // A dense detail pass must not invalidate a usable main pass.
+  return main;
+ }
+ const segment = line => {
+  const horizontal = line.y1 === line.y2;
+  return {horizontal, at: horizontal ? line.y1 : line.x1,
+   start: horizontal ? line.x1 : line.y1, end: horizontal ? line.x2 : line.y2};
+ };
+ const tracks = main.map(segment);
+ const offset = 2;
+ const additions = detail.filter(line => {
+  const s = segment(line);
+  if (s.end - s.start + 1 >= minimum) return false;
+  const parallel = tracks.filter(t => t.horizontal === s.horizontal && Math.abs(t.at - s.at) <= offset);
+  if (parallel.some(t => t.end >= s.start - offset && t.start <= s.end + offset)) return false;
+  const anchored = tracks.some(t => t.horizontal !== s.horizontal &&
+   s.at >= t.start - offset && s.at <= t.end + offset &&
+   Math.min(Math.abs(t.at - s.start), Math.abs(t.at - s.end)) <= offset);
+  const continuation = parallel.some(t => Math.max(t.start - s.end, s.start - t.end) <= minimum * 2);
+  return anchored || continuation;
+ });
+ return main.length + additions.length <= 400 ? main.concat(additions) : main;
+}
+
 export function validatePlanDesign(v){
  const n=(a,min,max)=>{if(typeof a!=='number'||!Number.isFinite(a)||a<min||a>max)throw Error('図面モデルの寸法が範囲外です。');return a;};
  if(!v||v.version!==2||!Array.isArray(v.walls)||!v.walls.length||v.walls.length>400)throw Error('図面モデルには1〜400本の壁が必要です。');
