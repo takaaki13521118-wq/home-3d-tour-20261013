@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {setupDesignLibrary} from '../design-library-ui.mjs?v=20261213-layout';
-import {readLibrary,LIBRARY_KEY} from '../design-library.mjs?v=20261213-layout';
+import {setupDesignLibrary} from '../design-library-ui.mjs?v=20261213-rooms';
+import {readLibrary,LIBRARY_KEY} from '../design-library.mjs?v=20261213-rooms';
 class Element{constructor(){this.value='';this.children=[];this.handlers={};}append(o){this.children.push(o);}replaceChildren(){this.children=[];}addEventListener(k,f){this.handlers[k]=f;}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}}
 const els=new Map(),$=s=>{if(!els.has(s))els.set(s,new Element());return els.get(s);};
 globalThis.document={querySelector:$,createElement:()=>new Element()};

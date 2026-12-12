@@ -1,13 +1,13 @@
-import {semanticKinds} from './plan-semantic.mjs?v=20261213-layout';
-import {planSpaces,spaceAt} from './plan-space.mjs?v=20261207-fixes';
-import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-layout';
-import {setupDesignLibrary} from './design-library-ui.mjs?v=20261213-layout';
-import {setupPlanImport} from './plan-import.mjs?v=20261213-layout';
-import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261213-layout';
+import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
+import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
+import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-rooms';
+import {setupDesignLibrary} from './design-library-ui.mjs?v=20261213-rooms';
+import {setupPlanImport} from './plan-import.mjs?v=20261213-rooms';
+import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261213-rooms';
 import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';
 import {bindJoystick,walkingVector} from './joystick.mjs?v=20261207-fixes';
-import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261213-layout';
+import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261213-rooms';
 import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
@@ -186,7 +186,7 @@ function buildPlanDesign(d,record=true){
  if(d.roof==='flat')b(fw+.3,.1,fd+.3,fx,F+d.height+.1,fz,roofmat,top);
  if(outlines.length){const ceiling=white.clone();ceiling.side=T.DoubleSide;owned.add(ceiling);for(const p of outlines)polygonMesh(p,F+d.height,ceiling,lid);}else b(fw,.07,fd,fx,F+d.height,fz,white,lid);
  $('#spaceChoices').replaceChildren();$('.room').replaceChildren();
- const roomName=(r,i)=>{const names=(d.annotations??[]).filter(a=>spaceAt(space,(a.x-.5)*d.width,(a.y-.5)*d.depth)===i).map(a=>a.name);return [...new Set(names)].join('・')||'空間'+(i+1);};
+ const roomName=(r,i)=>{const names=(d.annotations??[]).filter(a=>spaceAt(space,(a.x-.5)*d.width,(a.y-.5)*d.depth)===i).map(a=>a.name);return [...new Set(names)].join('・')||(space.provisional?'部屋候補':'空間')+(i+1);};
  const choices=space.rooms.length?space.rooms.map((r,i)=>({id:i?'planRoom'+i:'planWalk',r,name:roomName(r,i)})):[{id:'planWalk',r:{point:spawn},name:'室内位置を確認'}];
  for(const {id,r,name} of choices){custom.views[id]={p:[r.point.x,F+1.58,r.point.z],yaw:r.yaw??0,name};const button=document.createElement('button');button.dataset.room=id;button.textContent=name+'へ入る';button.onclick=()=>enter(id);$('.room').append(button);const pick=document.createElement('button');pick.textContent=name+'へ入る';pick.onclick=()=>{$('#spaceDialog').close();enter(id);};$('#spaceChoices').append(pick);}
  for(const a of d.annotations??[]){const x=(a.x-.5)*d.width,z=(a.y-.5)*d.depth;const c=document.createElement('canvas');c.width=512;c.height=100;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,512,100);cx.fillStyle=semanticKinds[a.kind].color;cx.font='36px sans-serif';cx.textAlign='center';cx.fillText(a.name,256,65);const tx=new T.CanvasTexture(c),material=new T.SpriteMaterial({map:tx,depthTest:false});owned.add(material);const sp=new T.Sprite(material);sp.position.set(x,F+1.25,z);sp.scale.set(1.7,.34,1);names.add(sp);const tint=new T.MeshBasicMaterial({color:semanticKinds[a.kind].color,transparent:true,opacity:.22,depthWrite:false});owned.add(tint);if(a.polygon)polygonMesh(a.polygon,F+.008,tint,names);else b((a.right-a.left)*d.width,.008,(a.bottom-a.top)*d.depth,((a.left+a.right)/2-.5)*d.width,F+.008,((a.top+a.bottom)/2-.5)*d.depth,tint,names);}

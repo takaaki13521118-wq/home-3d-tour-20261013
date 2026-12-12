@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {jwwBrowserModule,convertCADBytes} from '../cad-runtime.mjs?v=20261207-fixes';
 import {cadVectors,cadPreview} from '../cad-core.mjs?v=20261207-fixes';
-import {makePlanDesign,planSpawn} from '../plan-core.mjs?v=20261213-layout';
+import {makePlanDesign,planSpawn} from '../plan-core.mjs?v=20261213-rooms';
 const root=process.env.CAD_TEST_ROOT;if(!root)throw Error('CAD_TEST_ROOT is required');
 const require=createRequire(root+'/package.json');const DxfParser=require('dxf-parser');
 const packageRoot=root+'/node_modules/';

@@ -1,4 +1,4 @@
-import {readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=20261213-layout';
+import {readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=20261213-rooms';
 export function setupDesignLibrary({getDesign,onLoad,onDownload,onOpen,onClose,notify,getStorage=()=>localStorage}){
  const $=s=>document.querySelector(s),dialog=$('#libraryDialog'),select=$('#librarySelect');
  const status=t=>{$('#libraryStatus').textContent=t;};

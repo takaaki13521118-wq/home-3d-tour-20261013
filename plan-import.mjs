@@ -1,14 +1,14 @@
-import {openingCandidates} from './plan-topology.mjs?v=20261213-layout';
+import {openingCandidates} from './plan-topology.mjs?v=20261213-rooms';
 import {setupPlanComparison} from './plan-compare.mjs?v=20261207-fixes';
 import {setupPlanGuide} from './plan-guide.mjs?v=20261207-fixes';
-import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261213-layout';
-import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261213-layout';
+import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261213-rooms';
+import {setupSemanticReview} from './plan-semantic-ui.mjs?v=20261213-rooms';
 import {pdfPlanTokens} from './plan-ocr.mjs?v=20261207-fixes';
 import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs?v=20261207-fixes';
 import {readCAD} from './cad-runtime.mjs?v=20261207-fixes';
 import {chooseFloorPlanPage} from './plan-pages.mjs?v=20261207-fixes';
 import {reviewRect,excludePlanRegions,cropReviewRegions} from './plan-review.mjs?v=20261207-fixes';
-import {insertPlanDoor,detectLayoutWalls,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=20261213-layout';
+import {insertPlanDoor,detectLayoutWalls,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=20261213-rooms';
 const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 let pdfModuleRetry=0;
 export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadCAD=readCAD,readOCR,loadPDF=()=>import(PDF_BASE+'build/pdf.mjs'+(pdfModuleRetry?'?retry='+pdfModuleRetry:''))}){

@@ -1,6 +1,6 @@
-import {inPolygon} from './plan-topology.mjs?v=20261213-layout';
-import {validateAnnotations} from './plan-semantic.mjs?v=20261213-layout';
-import {planSpaces} from './plan-space.mjs?v=20261207-fixes';
+import {inPolygon} from './plan-topology.mjs?v=20261213-rooms';
+import {validateAnnotations} from './plan-semantic.mjs?v=20261213-rooms';
+import {planSpaces} from './plan-space.mjs?v=20261213-rooms';
 // Local, deterministic line detection. This is not semantic room/door recognition.
 export function detectWalls(image,{threshold=155,minLength=28,merge=5,minStroke=2}={}){
  const {width:w,height:h,data}=image;
