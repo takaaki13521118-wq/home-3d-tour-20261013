@@ -385,5 +385,5 @@ if(!custom){
  if(launch.get('view')==='garden')$('#facade').click();
 }
 
-import {installMovieStudio} from "./tour-movie.mjs";
+import {installMovieStudio} from "./tour-movie.mjs?v=tour2";
 await installMovieStudio({T,renderer,scene,camera,F,M,buildDesign,setMode,mood,box,mat,getModel:()=>custom});
