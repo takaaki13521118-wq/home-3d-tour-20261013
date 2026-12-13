@@ -10,7 +10,7 @@ export async function installMovieStudio(api){
  body.movieStudio>canvas{width:100%!important;height:auto!important;aspect-ratio:16/9;position:relative!important}
  #movieUI{position:relative;padding:14px 20px;background:#f7f6f1;color:#203c30;font-size:14px}#movieUI h1{font-size:18px;letter-spacing:0}#movieUI p{margin:8px 0}#movieUI nav{display:flex;gap:10px;flex-wrap:wrap}#movieUI input{width:100%}
  `;document.head.append(style);
- const ui=document.createElement('section');ui.id='movieUI';ui.innerHTML=`<h1>完成イメージ — 公開アプリと同じ描画</h1><p>元図面の壁・開口を使用。家具・仕上げ・窓高さ・採光は想定。1920×1080 / 24fps / 20秒。</p><nav><button id="moviePlay">20秒プレビュー</button><button id="movieExport">高画質20秒動画を作成</button><button id="movieStill">この場面を画像保存</button></nav><label>場面位置 <input id="movieTime" type="range" min="0" max="479" step="1" value="0"></label><output id="movieProgress">素材を準備中</output>`;document.body.append(ui);
+ const ui=document.createElement('section');ui.id='movieUI';ui.innerHTML=`<h1>完成イメージ — 公開アプリと同じ描画</h1><p>元図面の壁・開口を使用。家具・仕上げ・窓高さ・採光は想定。1920×1080 / 24fps / 20秒。</p><p><a href="./tour-ld.jpg">室内の画像を見る</a>　<a href="./tour-kitchen.jpg">キッチンの画像を見る</a></p><nav><button id="moviePlay">20秒プレビュー</button><button id="movieExport">高画質20秒動画を作成</button><button id="movieStill">この場面を画像保存</button></nav><label>場面位置 <input id="movieTime" type="range" min="0" max="479" step="1" value="0"></label><output id="movieProgress">素材を準備中</output>`;document.body.append(ui);
  const progress=ui.querySelector('output'),slider=ui.querySelector('input'),buttons=[...ui.querySelectorAll('button')];
  const W=1920,H=1080,N=480,FPS=24;
  renderer.setPixelRatio(1);renderer.setSize(960,540,false);
@@ -39,6 +39,7 @@ export async function installMovieStudio(api){
   renderer.render(scene,camera);slider.value=n;
   progress.textContent=`${(n/FPS).toFixed(1)} / 20秒 · 1920×1080`;
  };
+ window.addEventListener('resize',()=>{if(!busy){renderer.setPixelRatio(1);renderer.setSize(960,540,false);camera.aspect=16/9;camera.updateProjectionMatrix();show(Number(slider.value));}});
  const composite=n=>{
   renderer.setSize(W,H,false);show(n);ctx.drawImage(renderer.domElement,0,0,W,H);
   ctx.fillStyle='#1b3029c9';ctx.fillRect(26,24,402,47);ctx.fillRect(0,H-52,W,52);
