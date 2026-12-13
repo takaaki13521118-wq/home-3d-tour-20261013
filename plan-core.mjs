@@ -18,7 +18,7 @@ export function detectWalls(image,{threshold=155,minLength=28,merge=5,minStroke=
     for(let i=groups.length-1;i>=0;i--){const g=groups[i];if(row-g.lastRow>2||row-g.firstRow>Math.max(8,merge)||row===g.lastRow)continue;
      const overlap=Math.min(end,g.end)-Math.max(start,g.start);if(overlap>=.7*Math.max(end-start,g.end-g.start)&&(!best||overlap>best.overlap))best={g,overlap};}
     if(best){const g=best.g;g.sum+=row;g.count++;g.coord=g.sum/g.count;g.lastRow=row;g.start=Math.min(g.start,start);g.end=Math.max(g.end,end);}
-    else {if(groups.length>3000)throw Error('細かい線が多すぎます。建物を切り抜いてください。');groups.push({axis,coord:row,sum:row,count:1,firstRow:row,lastRow:row,start,end});}
+    else {if(groups.length>3000)throw Object.assign(Error('細かい線が多すぎます。建物を切り抜いてください。'),{code:'PLAN_LINE_LIMIT'});groups.push({axis,coord:row,sum:row,count:1,firstRow:row,lastRow:row,start,end});}
    };
    for(let col=0;col<cols;col++){const on=ink[axis==='h'?row*w+col:col*w+row];if(on){if(start<0)start=col;last=col;}else if(start>=0&&col-last>2){flush();start=-1;}}flush();
   }
@@ -27,7 +27,7 @@ export function detectWalls(image,{threshold=155,minLength=28,merge=5,minStroke=
   const minimum=minStroke===1?1:Math.max(minStroke,Math.min(4,Math.floor(typical*.4)));
   result.push(...groups.filter(g=>g.count>=minimum).map(g=>axis==='h'?{x1:g.start,y1:g.coord,x2:g.end,y2:g.coord,kind:'wall'}:{x1:g.coord,y1:g.start,x2:g.coord,y2:g.end,kind:'wall'}));
  }
- if(result.length>400)throw Error('線が多すぎます。建物だけを切り抜くか、最短の壁を長く設定してください。');
+ if(result.length>400)throw Object.assign(Error('線が多すぎます。建物だけを切り抜くか、最短の壁を長く設定してください。'),{code:'PLAN_LINE_LIMIT'});
  return result;
 }
 // Attach short wall returns at a corner, or on the same track as a longer wall.
@@ -124,6 +124,6 @@ export function insertPlanDoor(lines,a,b,tolerance=6,minFragment=1){
   for(const [start,end] of [[0,lo],[hi,1]])if((end-start)*ll>=minFragment)kept.push({...l,x1:l.x1+(l.x2-l.x1)*start,y1:l.y1+(l.y2-l.y1)*start,x2:l.x1+(l.x2-l.x1)*end,y2:l.y1+(l.y2-l.y1)*end});
  }
  kept.push({x1:a.x,y1:a.y,x2:b.x,y2:b.y,kind:'door'});
- if(kept.length>400)throw Error('線が多すぎます。不要な線を除いてください。');
+ if(kept.length>400)throw Object.assign(Error('線が多すぎます。不要な線を除いてください。'),{code:'PLAN_LINE_LIMIT'});
  return kept;
 }

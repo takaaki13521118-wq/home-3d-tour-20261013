@@ -1,0 +1,59 @@
+body{background:#f1efe9;--forest:#153f37;--air:0 6px 24px #182c2514}
+body>header{left:20px;top:max(19px,env(safe-area-inset-top));max-width:calc(100% - 134px);pointer-events:none}
+body>header small{display:none}
+body>header h1{font-size:20px;letter-spacing:.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+body>header p{display:block;line-height:1.4;font-size:12px;margin:5px 0 0;font-weight:500}
+#shareQuick,.foot{display:none!important}
+#togglePanel{display:block;position:fixed;right:16px;top:max(15px,env(safe-area-inset-top));z-index:8;box-shadow:var(--air)}
+#panel.collapsed{display:none}
+#panel:not(.collapsed){position:fixed;top:max(70px,calc(env(safe-area-inset-top) + 50px));max-height:calc(100dvh - 100px - env(safe-area-inset-top));width:min(355px,94vw);right:3vw;z-index:7;box-shadow:var(--air);background:#fffffd}
+#panel:not(.collapsed)~#studio{visibility:hidden}
+#studio{position:fixed;bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(430px,94vw);z-index:4;display:grid;gap:8px}
+#switches,#actionLine,.mapTools,.mapTop{display:flex;gap:5px}
+#switches{background:#fffffff7;border-radius:18px;padding:5px;box-shadow:var(--air)}
+#studio button,#mapDialog button,#togglePanel,#chooseSpace,#routeToggle{min-height:44px;padding:8px 12px;border:0;font-size:14px;border-radius:13px;white-space:nowrap;font-weight:650}
+#studio button{flex:1;box-shadow:none}
+#switches button{background:none}
+#studio #pick,#switches button[aria-pressed=true],#mapDialog #revise{background:var(--forest);color:#fff}
+#studio #pick{flex:1.65}
+#actionLine button{box-shadow:var(--air)}
+#routeToggle,#chooseSpace{position:fixed;right:15px;top:max(82px,calc(env(safe-area-inset-top) + 60px));font-size:12px;box-shadow:var(--air)}
+#chooseSpace{right:112px}
+#compass{top:84px;left:16px;width:40px;height:40px;font-size:11px}
+#toast{bottom:145px;z-index:6}
+body.walkMode #actionLine{display:none}
+body.walkMode #studio{bottom:max(8px,env(safe-area-inset-bottom))}
+body.walkMode #movePad,body.walkMode #lookControls{bottom:calc(97px + env(safe-area-inset-bottom))}
+#mapDialog{background:#fffefa;color:#153f37;border:0;border-radius:22px;width:min(94vw,850px);padding:18px;max-height:93dvh;overflow:auto}
+#mapDialog::backdrop{background:#0e2927a3}
+.mapTop{align-items:center;justify-content:space-between;margin-bottom:12px}
+.mapTop h2{font-size:19px;margin:0}
+#sheet{max-height:54dvh;overflow:auto;border-radius:8px;background:white}
+#drawing{width:100%;touch-action:pan-x pan-y}
+#mapLegend,#measure{font-size:13px;line-height:1.7;margin:12px 0}
+.mapTools{flex-wrap:wrap}
+#mapDialog button{background:#e7ede9}
+@media(max-width:480px){
+ body>header{left:14px;top:15px;max-width:calc(100% - 116px)}
+ body>header h1{font-size:17px}
+ #studio button{font-size:13px;padding:7px}
+ #togglePanel{right:12px}
+ #chooseSpace{right:106px}
+ #routeToggle,#chooseSpace{padding:6px 9px}
+ #studio{gap:6px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #studio{width:60vw;bottom:6px;display:flex;justify-content:center}
+ #studio button,#switches button{font-size:12px;padding:5px 9px;min-height:38px}
+ #routeToggle,#chooseSpace{top:66px}
+ body.walkMode #movePad,body.walkMode #lookControls{bottom:47px}
+ #compass{display:none}
+}
+body.walkMode>header{background:#ffffffe8;padding:8px 12px;border-radius:12px}
+body.walkMode>header h1{font-size:14px}
+body.walkMode>header p,body.walkMode #routeToggle,body.walkMode #walkPlan{display:none!important}
+@media(max-width:700px){
+ body.walkMode #levelView,body.walkMode #turnAround{min-height:38px;bottom:119px;padding:4px 8px;width:auto;white-space:nowrap}
+ body.walkMode #turnAround{bottom:164px}
+ #panel:not(.collapsed)~#lookControls,#panel:not(.collapsed)~#movePad{visibility:hidden}
+}

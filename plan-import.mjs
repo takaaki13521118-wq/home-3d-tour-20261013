@@ -1,4 +1,5 @@
-import {openingCandidates} from './plan-topology.mjs?v=20261213-rooms';
+import {trace,drawingBand} from './trace.mjs?v=studio1';
+import {traceRooms,interiorPoint,polygonBounds,openingCandidates} from './plan-topology.mjs?v=20261213-rooms';
 import {setupPlanComparison} from './plan-compare.mjs?v=20261207-fixes';
 import {setupPlanGuide} from './plan-guide.mjs?v=20261207-fixes';
 import {setupTopologyReview} from './plan-topology-ui.mjs?v=20261213-rooms';
@@ -8,7 +9,7 @@ import {cadVectors,cadPreview,clipCADLines} from './cad-core.mjs?v=20261207-fixe
 import {readCAD} from './cad-runtime.mjs?v=20261207-fixes';
 import {chooseFloorPlanPage} from './plan-pages.mjs?v=20261207-fixes';
 import {reviewRect,excludePlanRegions,cropReviewRegions} from './plan-review.mjs?v=20261207-fixes';
-import {insertPlanDoor,detectLayoutWalls,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=20261213-rooms';
+import {insertPlanDoor,detectLayoutWalls,detectWalls,makePlanDesign,closestLine,openParallelWalls,planEditorSnapshot,planSegmentMetres,rasterReviewNeeded} from './plan-core.mjs?v=studio1';
 const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 let pdfModuleRetry=0;
 export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadCAD=readCAD,readOCR,loadPDF=()=>import(PDF_BASE+'build/pdf.mjs'+(pdfModuleRetry?'?retry='+pdfModuleRetry:''))}){
@@ -81,11 +82,39 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  function editState(){return JSON.stringify({lines,exclusions,roomsReviewed,needsRoomRebuild,semantic:semantic.snapshot()});}
  function restoreEditState(state){const parsed=JSON.parse(state);({lines,exclusions}=parsed);roomsReviewed=!!parsed.roomsReviewed;semantic.restore(parsed.semantic);needsRoomRebuild=!!parsed.needsRoomRebuild;reviewedPolygons=outlineSignature();pending=null;exclusionPreview=null;}
  function history(){undo.push(editState());if(undo.length>30)undo.shift();redo=[];semantic.invalidate();}
+ function inferredRooms(){
+  if(cad||fromModel||roomsReviewed||lines.length<4||lines.length>100||semantic?.annotations().length)return [];
+  try{
+   const rooms=traceRooms(lines,source.width,source.height);
+   if(rooms.length>60||rooms.some(r=>r.holes.length)||rooms.reduce((a,r)=>a+r.area,0)<source.width*source.height*.55)return [];
+   return rooms.map((r,i)=>{
+    const polygon=r.polygon.map(p=>({x:p.x/source.width,y:p.y/source.height}));
+    return {polygon,kind:'room',name:'区画'+(i+1),...polygonBounds(polygon),...interiorPoint(polygon)}
+   });
+  }catch{return []}
+ }
  function draw(){
+  $('#fixBar').hidden=source.width<8||!!cad;
+  const outlines=inferredRooms();
+  $('#useShapes').hidden=!outlines.length;
+  $('#useShapes').textContent=outlines.length+'区画の床で3Dへ';
+  $('#fixBuild').textContent=outlines.length?'仮床で3D':'3Dで確認';
+  $('#fixSummary').textContent=['壁','ドア候補','窓候補'].map((t,i)=>t+' '+lines.filter(l=>l.kind===['wall','door','window'][i]).length).join('　');
+  if(document.activeElement!==$('#fixWidth'))$('#fixWidth').value=$('#planWidth').value;
+  $('#bare').textContent=$('#planShowOriginal').checked?'線を表示':'原図';
+  for(const b of dialog.querySelectorAll('[data-fix]'))b.setAttribute('aria-pressed',b.dataset.fix===$('#planTool').value);
+  $('#fixHint').textContent=({wall:'壁の両端をタップ',doorSpan:'通り道の両端をタップ',erase:'消す線をタップ',pan:'赤は壁、橙はドア、青は窓。全幅を実寸に合わせてください。'})[$('#planTool').value]||'';
+
   if(roomsReviewed&&reviewedPolygons!==outlineSignature()){roomsReviewed=false;needsRoomRebuild=true;}
   topology?.render();
   canvas.hidden=source.width<8;canvas.width=source.width;canvas.height=source.height;ctx.drawImage(source,0,0);ctx.lineWidth=Math.max(2,source.width/400);
   if(!$('#planShowOriginal').checked){
+  if(outlines.length){
+   for(const [i,r] of outlines.entries()){
+    ctx.fillStyle=['#21867d29','#bf843e32','#436ec233','#935fa830'][i%4];
+    ctx.beginPath();for(const p of r.polygon)ctx.lineTo(p.x*source.width,p.y*source.height);ctx.closePath();ctx.fill();
+   }
+  }
   semantic?.draw(ctx);
   for(const l of topology?.preview??exclusionPreview?.lines??lines){ctx.strokeStyle=l.kind==='door'?'#d07a13':l.kind==='window'?'#2283b4':'#e13447';ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();}
   if(exclusionPreview){ctx.strokeStyle='#727b81';for(const l of exclusionPreview.removed){ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();}}
@@ -114,7 +143,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   if(fromModel){status('この編集は3Dの壁を直接扱います。再解析は不要です。');return;}
   if(cad){applyCAD();return;}
   const candidate=detectLayoutWalls(sx.getImageData(0,0,source.width,source.height),{threshold:+$('#planThreshold').value,minLength:+$('#planMinLength').value,merge:Math.max(2,Math.min(source.width,source.height)*.012),minStroke:$('#planThinLines').checked?1:2});
-  history();roomsReviewed=false;lines=exclude(candidate,exclusions).lines;pending=null;exclusionPreview=null;draw();status(rasterReviewNeeded(lines)?`${lines.length}本の線を検出しました。寸法線や家具が混ざっている可能性があるため、自動3D化を止めました。「建物だけ切り抜く」で建物の対角2点を選び、不要な線を確認してください。`:(lines.length?'線を自動検出しました。寸法線や家具の線は削除し、実寸を設定して「修正を反映して3Dを表示」を押してください。':'壁の線が見つかりません。読み取り濃さを上げるか、「壁を追加」で補ってください。'));
+  history();roomsReviewed=false;lines=exclude(candidate,exclusions).lines;pending=null;exclusionPreview=null;draw();status(rasterReviewNeeded(lines)?`${lines.length}本の線を検出しました。寸法線や家具が混ざっている可能性があるため、自動3D化を止めました。「建物だけ切り抜く」で建物の対角2点を選び、不要な線を確認してください。`:(lines.length?'壁の候補を検出しました。ドアは未設定です。原図と見比べて壁の欠けを補い、寸法線・家具を除き、ドアと実寸を確認してください。':'壁の線が見つかりません。読み取り濃さを上げるか、「壁を追加」で補ってください。'));
  }
  function applyCAD(){
   try{
@@ -151,7 +180,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    onOpen();dialog.showModal();
   }catch(e){status(e.message);if(!dialog.open){onOpen();dialog.showModal();}}
  }
- function buildPreview(automatic=false,wallsOnly=false,estimateOpenings=false){
+ function buildPreview(automatic=false,wallsOnly=false,estimateOpenings=false,shapes=null){
   const issue=buildIssue(wallsOnly,automatic);if(issue){status(issue);return;}
   if(automatic&&($('#planReadLabels').checked||!dialog.open||!$('#planAutoPreview').checked||!lines.length||!cad&&!fromModel&&rasterReviewNeeded(lines)))return;
   try{
@@ -164,7 +193,8 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
      .filter(o => o.kind === 'window' || o.evidence.includes('開閉円弧'));
     if (guesses.length + lines.length <= 400) modelLines = lines.concat(guesses);
    }
-   const d=makePlanDesign(modelLines,source.width,source.height,{name:$('#planName').value,width:+$('#planWidth').value,depth:sourceAspect===null?undefined:+$('#planWidth').value*sourceAspect,wall:sourceWall,height:+$('#planHeight').value,thickness:+$('#planThickness').value,roof:$('#planRoof').value,roomsReviewed:!wallsOnly&&roomsReviewed,annotations:wallsOnly?[]:semantic.annotations()});
+   const d=makePlanDesign(modelLines,source.width,source.height,{name:$('#planName').value,width:+$('#planWidth').value,depth:sourceAspect===null?undefined:+$('#planWidth').value*sourceAspect,wall:sourceWall,height:+$('#planHeight').value,thickness:+$('#planThickness').value,roof:$('#planRoof').value,roomsReviewed:!!shapes||(!wallsOnly&&roomsReviewed),annotations:shapes??(wallsOnly?[]:semantic.annotations())});
+   if(hasPhysicalScale&&d.name.startsWith('仮寸法・'))d.name=d.name.slice(4);
    onBuild(d,{automatic, inferredOpenings: modelLines.length-lines.length, floorPlan: cad || fromModel ? null : source});lastBuiltDesign=JSON.stringify(d);status('3Dを生成しました。ページ・壁線・実寸を確認し、必要に応じて修正して更新してください。');$('#openPlanImport').textContent='図面を選ぶ・読取結果を修正';setBusy(false);dialog.close();
   }catch(e){status('3D化できませんでした。壁線と寸法を修正してください。'+e.message);}
  }
@@ -194,7 +224,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   pendingSnapshot=null;
   if(ok!==true){restoreEditor(previous);status('ページを読み込めませんでした。元のページと壁・部屋・実寸の編集を保持しました。通信を確認して再度ページを選んでください。');}
  }
- async function load(file){
+ async function load(file,instant=false){
   if(!file)return;if(file.size>25*1024*1024){status('25MB以下のPDF・画像・CADを選んでください。');return;}
   if(hasSource&&source.width>=8&&!window.confirm('現在の図面の編集を新しいファイルに置き換えます。続けますか？'))return;
   const previous=snapshotEditor();pendingSnapshot=previous;const previousTask=pdfTask;selectedPDFPage='';
@@ -216,8 +246,50 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    }
    if(!/^image\/(png|jpeg|webp)$/.test(file.type)&&!(/\.(png|jpe?g|webp)$/i.test(file.name)))throw Error('PDF・JPG・PNG・WebP・DXF・DWG・JWWに対応しています。');
    const url=URL.createObjectURL(file);
-   try{const img=new Image();loadingImage=img;imageURL=url;img.src=url;await img.decode();if(id!==epoch)return;if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>50000000)throw Error('画像が大きすぎます。縮小して読み込んでください。');const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));source.width=Math.max(8,Math.round(img.naturalWidth*scale));source.height=Math.max(8,Math.round(img.naturalHeight*scale));sx.fillStyle='white';sx.fillRect(0,0,source.width,source.height);sx.drawImage(img,0,0,source.width,source.height);}finally{URL.revokeObjectURL(url);if(imageURL===url){imageURL=null;loadingImage=null;}}
-   draw();detect();setBusy(false);if($('#planReadLabels').checked)await semantic.analyze();if(id!==epoch)return;buildPreview(true);pendingSnapshot=null;Promise.resolve(previousTask?.destroy()).catch(()=>{});
+   try{const img=new Image();loadingImage=img;imageURL=url;img.src=url;await img.decode();if(id!==epoch)return;if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>50000000)throw Error('画像が大きすぎます。縮小して読み込んでください。');const scale=Math.min(1,Math.min(1600/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(1900000/(img.naturalWidth*img.naturalHeight))));source.width=Math.max(8,Math.round(img.naturalWidth*scale));source.height=Math.max(8,Math.round(img.naturalHeight*scale));sx.fillStyle='white';sx.fillRect(0,0,source.width,source.height);sx.drawImage(img,0,0,source.width,source.height);}finally{URL.revokeObjectURL(url);if(imageURL===url){imageURL=null;loadingImage=null;}}
+   draw();
+   let traced=false;
+   if(instant||$('#inkTrace').checked){
+    const raw=sx.getImageData(0,0,source.width,source.height),band=drawingBand(raw);
+    const start=band?.top??0;
+    let found=[];
+    try{found=trace(band?sx.getImageData(0,start,source.width,band.height):raw)}catch(err){if(err.code!=='PLAN_LINE_LIMIT')throw err}
+    if(found.length>=6&&found.length<=400){
+     const xs=found.flatMap(l=>[l.x1,l.x2]),ys=found.flatMap(l=>[l.y1,l.y2]);
+     const x=Math.floor(Math.min(...xs)),y=Math.floor(Math.min(...ys)),w=Math.ceil(Math.max(...xs))-x+1,h=Math.ceil(Math.max(...ys))-y+1;
+     if(w>=40&&h>=40){
+      const crop=sx.getImageData(x,y+start,w,h);
+      source.width=w;source.height=h;sx.putImageData(crop,0,0);
+      lines=found.map(l=>({...l,x1:l.x1-x,x2:l.x2-x,y1:l.y1-y,y2:l.y2-y}));
+      traced=true;draw();status('外周候補で切り抜きました。欠けがあれば濃い壁の推定を外して再読込してください。全幅は仮の10mです。');
+      $('#fixBar').scrollIntoView({block:'start'});
+     }
+    }
+   }
+   try{if(!traced)detect();}catch(error){
+    if(error.code!=='PLAN_LINE_LIMIT')throw error;
+    setBusy(false);pendingSnapshot=null;Promise.resolve(previousTask?.destroy()).catch(()=>{});
+    $('#planQuickCrop').click();
+    status('画像を読み込みました。線が多すぎるため、建物だけを左上・右下の2点で囲んでください。その後、再解析してください。');
+    return;
+   }
+   setBusy(false);
+   if(instant){
+    const shapes=inferredRooms();
+    if(shapes.length && lines.length<=100){
+     const gaps=lines.filter(l=>l.kind==='door').map(l=>Math.hypot(l.x1-l.x2,l.y1-l.y2)).sort((a,b)=>a-b);
+     const span=gaps.length ? 0.9*source.width/gaps[Math.floor(gaps.length/2)]:10;
+     const width=span>=2&&span<=60&&span*source.height/source.width<=60?span:10;
+     $('#planWidth').value=width.toFixed(2);hasPhysicalScale=false;
+     $('#planName').value='仮寸法・'+$('#planName').value.slice(0,32);
+     draw();buildPreview(false,false,false,shapes);
+    }else{
+     $('#fixHint').textContent='輪郭を確認してください。赤い線を補い、ドアと全幅を合わせてから3Dへ進めます。';
+     $('#fixBar').scrollIntoView({block:'start'});
+    }
+    pendingSnapshot=null;Promise.resolve(previousTask?.destroy()).catch(()=>{});return;
+   }
+   if($('#planReadLabels').checked)await semantic.analyze();if(id!==epoch)return;buildPreview(true);pendingSnapshot=null;Promise.resolve(previousTask?.destroy()).catch(()=>{});
   }catch(e){if(id!==epoch&&!(id+1===epoch&&pendingSnapshot===previous))return;if(file.type==='application/pdf'||/\.pdf$/i.test(file.name))pdfModuleRetry++;if(pdfTask&&pdfTask!==previousTask)Promise.resolve(pdfTask.destroy()).catch(()=>{});restoreEditor(previous);pendingSnapshot=null;const hint=file.type==='application/pdf'||/\.pdf$/i.test(file.name)?'通信を確認して同じPDFを再選択してください。直らない場合はこのページを再読み込みしてください。':/\.(png|jpe?g|webp)$/i.test(file.name)?'画像の形式と破損の有無を確認してください。':/\.(dxf|dwg|jww)$/i.test(file.name)?'CADの形式と対応版を確認してください。':'対応形式はPDF・JPG・PNG・WebP・DXF・DWG・JWWです。';status('読み込めませんでした。元の図面と編集内容を保持しました。'+hint);}finally{if(id===epoch)setBusy(false);}
  }
  function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(source.width-1,(e.clientX-r.left)*source.width/r.width)),y:Math.max(0,Math.min(source.height-1,(e.clientY-r.top)*source.height/r.height))};}
@@ -241,7 +313,9 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
    if(tool==='crop'||tool==='extent'){
     const x=Math.floor(Math.min(a.x,p.x)),y=Math.floor(Math.min(a.y,p.y)),w=Math.floor(Math.abs(a.x-p.x)),h=Math.floor(Math.abs(a.y-p.y));if(w<30||h<30)throw Error('切り抜く範囲を広げてください。');
     const extentWidth=+$('#planExtentWidth').value,extentDepth=+$('#planExtentDepth').value;if(tool==='extent'&&(!Number.isFinite(extentWidth)||!Number.isFinite(extentDepth)||extentWidth<1||extentWidth>60||extentDepth<1||extentDepth>60))throw Error('建物の幅・奥行を1〜60mで入力してください。');
-    const semantics=semantic.snapshot();const pixels=sx.getImageData(x,y,w,h);const previousWidth=source.width,previousHeight=source.height,keepScale=hasPhysicalScale;if(sourceAspect!==null)sourceAspect*=h/previousHeight*previousWidth/w;source.width=w;source.height=h;sx.putImageData(pixels,0,0);$('#planWidth').value=(+$('#planWidth').value*(keepScale?w/previousWidth:1)).toFixed(3);const cropped=clipCADLines(lines,x,y,w,h,{boundaryTolerance:cad||fromModel?0:1.5}),croppedExclusions=cropReviewRegions(exclusions,x,y,w,h);clearEdits();hasPhysicalScale=keepScale;semantic.restore(semantics);semantic.crop(x,y,w,h);if(tool==='extent'){hasPhysicalScale=true;$('#planWidth').value=String(extentWidth);sourceAspect=extentDepth/extentWidth;}lines=cropped;exclusions=croppedExclusions;safeTool();draw();status('編集した壁・開口部・除外範囲を保持して切り抜きました。'+(rasterReviewNeeded(lines)&&!cad&&!fromModel?'まだ線が多いため「線幅で絞る」を試し、赤い線を確認してください。':'赤い壁線と図面の横幅を実寸に合わせてください。')+'元に戻すには元の図面か表示中の3Dから読み直してください。');return;
+    const semantics=semantic.snapshot();const pixels=sx.getImageData(x,y,w,h);const previousWidth=source.width,previousHeight=source.height,keepScale=hasPhysicalScale;if(sourceAspect!==null)sourceAspect*=h/previousHeight*previousWidth/w;source.width=w;source.height=h;sx.putImageData(pixels,0,0);$('#planWidth').value=(+$('#planWidth').value*(keepScale?w/previousWidth:1)).toFixed(3);const cropped=clipCADLines(lines,x,y,w,h,{boundaryTolerance:cad||fromModel?0:1.5}),croppedExclusions=cropReviewRegions(exclusions,x,y,w,h);clearEdits();hasPhysicalScale=keepScale;semantic.restore(semantics);semantic.crop(x,y,w,h);if(tool==='extent'){hasPhysicalScale=true;$('#planWidth').value=String(extentWidth);sourceAspect=extentDepth/extentWidth;}lines=cropped;exclusions=croppedExclusions;safeTool();draw();
+    if(!lines.length&&!cad&&!fromModel){status('切り抜きました。「'+$('#planDetect').textContent+'」で壁を検出し、出入口と実寸を確認してください。');return;}
+    status('編集した壁・開口部・除外範囲を保持して切り抜きました。'+(rasterReviewNeeded(lines)&&!cad&&!fromModel?'まだ線が多いため「線幅で絞る」を試し、赤い線を確認してください。':'赤い壁線と図面の横幅を実寸に合わせてください。')+'元に戻すには元の図面か表示中の3Dから読み直してください。');return;
    }
    if(tool==='scale'){const length=Math.hypot(a.x-p.x,a.y-p.y),unitLength=planSegmentMetres(a,p,source.width,source.height,1,sourceAspect??source.height/source.width);if(length<10||!Number.isFinite(unitLength)||unitLength<=0)throw Error('既知の長さと2点を確認してください。');calibration={unitLength};applyCalibration();return;}
    if(Math.hypot(a.x-p.x,a.y-p.y)<6)throw Error('壁の線をもう少し長くしてください。');history();const horizontal=Math.abs(p.x-a.x)>=Math.abs(p.y-a.y);lines.push({x1:a.x,y1:a.y,x2:(cad||fromModel)?p.x:horizontal?p.x:a.x,y2:(cad||fromModel)?p.y:horizontal?a.y:p.y,kind:'wall'});
@@ -260,6 +334,19 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  canvas.addEventListener('pointerup',e=>{if(e.pointerId!==pointer?.id)return;const start=pointer;pointer=null;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>12)return;try{applyPoint(point(e));}catch(err){pending=null;draw();status(err.message);}});
  canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null;draw();});
  canvas.addEventListener('lostpointercapture',()=>{pointer=null;});
+ for(const b of dialog.querySelectorAll('[data-fix]'))b.onclick=()=>{
+  if(busy||semantic.busy)return;
+  $('#planShowOriginal').checked=false;$('#planTool').value=b.dataset.fix;$('#planTool').onchange();draw()
+ };
+ $('#fixWidth').oninput=e=>{$('#planWidth').value=e.target.value;$('#planWidth').dispatchEvent(new Event('input'))};
+ $('#useShapes').onclick=()=>{
+  const shapes=inferredRooms();
+  if(!shapes.length||buildIssue()||!hasPhysicalScale){$('#fixHint').textContent=buildIssue()||'図の全幅を実寸で入力してください。';return}
+  buildPreview(false,false,false,shapes);
+ };
+ $('#fixBuild').onclick=()=>{if(buildIssue()){status(buildIssue());$('#fixHint').textContent=buildIssue();return}buildPreview(false)};
+ $('#undoFix').onclick=()=>$('#planUndo').click();
+ $('#bare').onclick=()=>$('#planShowOriginal').click();
  $('#planFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';await load(file);};$('#planPage').onchange=changePage;
  $('#planDetect').onclick=()=>{if(busy)return;try{detect();}catch(e){status(e.message);}};
  $('#planQuickCrop').onclick=()=>{$('#planTool').value='crop';$('#planTool').onchange();status('建物だけを囲むように、図面の左上と右下を順にタップしてください。');$('#planViewport').scrollIntoView?.({block:'center',behavior:'instant'});};
@@ -281,9 +368,14 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
  for(const id of ['cadLayers','cadUnit','cadScale'])$('#'+id).onchange=()=>{cadDirty=true;controls();status('設定を変更しました。「CAD設定を反映」で線と実寸を更新してください。');};
  $('#editCurrentPlan').onclick=editCurrentModel;$('#planKnownLength').addEventListener('input',applyCalibration);$('#planWidth').addEventListener('input',()=>{calibration=null;const width=+$('#planWidth').value;if(Number.isFinite(width)&&width>=1&&width<=60)hasPhysicalScale=true;draw();});
  $('#planReadLabels').onchange=controls;$('#planBuild').onclick=()=>buildPreview(false);
- $('#planQuick3D').onclick=()=>buildPreview(false, !!semantic.pending || needsRoomRebuild, true);
+ $('#planQuick3D').onclick=()=>buildPreview(false, !!semantic.pending || needsRoomRebuild, !lines.some(l=>l.kind!=='wall'));
  $('#planBuildWalls').onclick=()=>buildPreview(false,true);
  $('#planReviewPending').onclick=()=>semantic.reviewPending();
+ dialog.addEventListener('instantplan',e=>{
+  if(busy)return;
+  safeTool();draw();onOpen();dialog.showModal();load(e.detail,true);
+ });
+ dialog.addEventListener('newdrawing',()=>{safeTool();draw();onOpen();dialog.showModal()});
  $('#openPlanImport').onclick=()=>{const current=getDesign();if(current?.version===2&&(lastBuiltDesign?JSON.stringify(current)!==lastBuiltDesign:!hasSource)){editCurrentModel();return;}safeTool();draw();onOpen();dialog.showModal();};$('#closePlanImport').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{semantic.cancel();cancelRead();pending=null;pointer=null;exclusionPreview=null;onClose();});
  source.width=source.height=1;sx.fillStyle='white';sx.fillRect(0,0,1,1);safeTool();draw();setZoom(1);
 }

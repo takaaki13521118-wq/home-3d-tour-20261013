@@ -14,9 +14,10 @@ def embed(path):
     source=re.sub(pattern,replace,source)
     cache[path]=uri(source)
     return cache[path]
-main=base64.b64decode(embed(site/'main.js').split(',',1)[1]).decode()
+main=base64.b64decode(embed(site/'studio.mjs').split(',',1)[1]).decode()
 html=(site/'index.html').read_text().replace('"./vendor/three.module.js"',json.dumps(uri((site/'vendor/three.module.js').read_text())))
-html=re.sub(r'<script type="module" src="\./main.js[^\"]*"></script>',lambda _: '<script type="module">'+main+'</script>',html)
+html=html.replace('<link rel="stylesheet" href="./studio.css?v=studio1">','<style>'+(site/'studio.css').read_text()+'</style>')
+html=re.sub(r'<script type="module">.*?</script>',lambda _: '<script type="module">'+main+'</script>',html,flags=re.S)
 html=html.replace('</body></html>','<!--\n'+(site/'vendor/LICENSE-three.txt').read_text()+'\n--></body></html>')
 Path(sys.argv[1]).write_text(html)
 print('Saved standalone app (PDF viewer downloads its library when needed)')
