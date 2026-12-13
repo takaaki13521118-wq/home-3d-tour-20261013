@@ -14,6 +14,11 @@ jobs:
       - name: Check scene, navigation and import logic
         run: |
           node --check main.js
+          node --check studio.mjs
+          node --check staging.mjs
+          node --check atmosphere.mjs
+          node --check trace.mjs
+          node tests/studio.test.mjs
           node tests/core.test.mjs
           node tests/share-codec.test.mjs
           node tests/design-library.test.mjs

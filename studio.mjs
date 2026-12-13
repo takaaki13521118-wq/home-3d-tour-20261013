@@ -88,7 +88,6 @@ function customVisibility(m){
  mood();
  document.body.classList.toggle('facade',m==='outside');
  $('#lighting').hidden=m==='cut'||!custom;
- $('#otherView').hidden=m!=='inside'||!custom?.island||!custom?.seating||!custom.furniture.visible;
 updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';for(const door of custom.outerDoors??[])door.visible=m!=='outside';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}
 function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
 function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
@@ -280,6 +279,7 @@ setupPlanImport({getDesign:()=>custom?.d,onBuild:(d,{automatic=false,floorPlan=n
 setupDesignLibrary({getDesign:()=>custom?.d,onLoad:d=>{fillDesign(d);buildDesign(d);},onDownload:downloadDesign,notify:showToast,onOpen:()=>{planDialogOpen=true;resetInput();orbit.enabled=false;},onClose:()=>{planDialogOpen=false;resetInput();orbit.enabled=mode!=='inside';}});
 function refreshStudio(m){
  const hasPlan=custom?.d.version===2;
+ $('#otherView').hidden=m!=='inside'||!custom?.island||!custom?.seating||!custom.furniture?.visible;
  $('#mapView').hidden=!hasPlan;
  $('#furnish').hidden=!custom?.furniture?.children.length;
  $('#furnish').textContent=custom?.furniture?.visible?'仮家具 ON':'仮家具 OFF';
@@ -297,10 +297,12 @@ $('#tour').onclick=()=>{
  enter(interiorStartRoom(custom));
  if(custom?.island&&custom.furniture.visible){
   composedView(true);
- }else if(custom?.seating){pitch=-.2;indoorLook()}
+ }else if(custom?.seating&&custom.furniture.visible){pitch=-.2;indoorLook()}
 };
 function composedView(kitchen){
- const target=kitchen?custom.island.position:custom.seating;
+ if(mode!=='inside'||!custom?.furniture?.visible)return;
+ const target=kitchen?custom.island?.position:custom.seating;
+ if(!target)return;
  const [x,y,z]=custom.views.planWalk.p;
  // Keep the viewpoint in the same room and on the accessible side of walls.
  const aim=target.clone().sub(new T.Vector3(x,F,z)).normalize();

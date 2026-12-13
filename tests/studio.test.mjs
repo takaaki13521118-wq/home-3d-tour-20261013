@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+// Exercise the current entry and its real geometry/material/furniture modules.
+// DOM, WebGL, texture loading and the import dialog are doubles. This is not
+// browser rendering, actual file upload, or floor-plan recognition validation.
+const root=fileURLToPath(new URL('../',import.meta.url));
+const temp=await fs.mkdtemp(path.join(os.tmpdir(),'house-studio-test-'));
+class Element {
+ constructor(){this.handlers={};this.style={};this.dataset={};this.children=[];this.value='1.6';this.textContent='';this.innerHTML='';this.checked=false;this.hidden=false;this.attributes={};const c=new Set();this.classList={add:x=>c.add(x),remove:x=>c.delete(x),contains:x=>c.has(x),toggle:(x,on)=>{on=on??!c.has(x);on?c.add(x):c.delete(x);return on;}};}
+ addEventListener(k,f){this.handlers[k]=f;}
+ setAttribute(k,v){this.attributes[k]=v;}
+ append(...items){this.children.push(...items);}
+ replaceChildren(...items){this.children=items;}
+ showModal(){this.open=true;}
+ close(){this.open=false;this.handlers.close?.();this.onclose?.();}
+ click(){return this.onclick?.();}
+ setPointerCapture(){}
+ querySelectorAll(){return [];}
+ getBoundingClientRect(){return {left:0,top:0,width:1000,height:700};}
+ getContext(){return {fillRect(){},beginPath(){},roundRect(){},fill(){},fillText(){},stroke(){},strokeRect(){},moveTo(){},lineTo(){},closePath(){},drawImage(){},createRadialGradient(){return {addColorStop(){}};},createLinearGradient(){return {addColorStop(){}};}};}
+}
+const elements=new Map();
+const $=s=>{if(!elements.has(s))elements.set(s,new Element());return elements.get(s);};
+const modes=['outside','cut','inside'].map(mode=>Object.assign(new Element(),{dataset:{mode}}));
+const pads=['w','a','s','d'].map(key=>Object.assign(new Element(),{dataset:{key}}));
+const events={},stored=new Map();
+globalThis.document={querySelector:$,querySelectorAll:s=>s==='[data-mode]'?modes:s==='[data-key]'?pads:s==='[data-room]'?$('.room').children:[],createElement:()=>new Element(),body:{prepend(){},classList:{toggle(){}}},addEventListener(){}};
+globalThis.window={addEventListener:(n,f)=>events[n]=f,history:{replaceState(_a,_b,url){location.href=new URL(url,location.href).href;location.hash=new URL(location.href).hash;}}};
+globalThis.location={href:'https://example.test/',hash:'',pathname:'/',search:'',protocol:'https:'};
+globalThis.localStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)};
+globalThis.innerWidth=1000;globalThis.innerHeight=700;globalThis.devicePixelRatio=1;
+globalThis.matchMedia=()=>({matches:false});globalThis.requestAnimationFrame=()=>{};
+globalThis.StudioTestElement=Element;
+try {
+ const three=pathToFileURL(path.join(root,'vendor/three.module.js')).href;
+ await fs.writeFile(path.join(temp,'three-test.mjs'),`export * from ${JSON.stringify(three)};
+ import {Texture} from ${JSON.stringify(three)};
+ export class TextureLoader {load(){return new Texture();}}
+ export class WebGLRenderer {constructor(){this.domElement=new globalThis.StudioTestElement();this.shadowMap={};this.renders=0;}setPixelRatio(){}setSize(){}render(){this.renders++;this.shadowMap.needsUpdate=false;}getContext(){return {};}}
+ `);
+ for(const name of await fs.readdir(root)){
+  if(!name.endsWith('.mjs'))continue;
+  let code=await fs.readFile(path.join(root,name),'utf8');
+  code=code.replace(/from ['"]three['"]/g,"from './three-test.mjs'");
+  if(name==='studio.mjs'){
+   code=code.replace(/import \{OrbitControls\} from '[^']+';/,"class OrbitControls{constructor(){this.target=new T.Vector3()}update(){}}");
+   code=code.replace(/import \{setupPlanImport\} from '[^']+';/,'const setupPlanImport=options=>{globalThis.studioImportHooks=options;};');
+   code+='\nexport {$,custom,camera,mode,renderer,buildDesign,allowed,enter,shareURL,designFromHash,animate,prev,keys,padHeld,lookJoy,planDialogOpen,orbit,REST_PITCH,pitch,yaw};';
+  }
+  await fs.writeFile(path.join(temp,name),code);
+ }
+ const app=await import(pathToFileURL(path.join(temp,'studio.mjs')).href);
+ const {examplePlan}=await import(pathToFileURL(path.join(temp,'examples.mjs')).href);
+ const geometry=d=>JSON.parse(JSON.stringify(d));
+ assert.equal(app.custom.d.name,examplePlan(1).name);
+ assert.equal(app.mode,'cut');
+ assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
+ const original=geometry(app.custom.d);
+ const walls=app.custom.solids;
+ $('#tour').click();
+ assert.equal(app.mode,'inside');
+ assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+ assert.equal($('#otherView').hidden,false);
+ $('#otherView').click();
+ assert.ok(app.allowed(app.camera.position.x,app.camera.position.z),'composed view stays in walkable space');
+ $('#furnish').click();
+ assert.equal(app.custom.furniture.visible,false);
+ assert.equal($('#otherView').hidden,true,'hidden furniture must not offer furniture viewpoints');
+ const hiddenView=app.camera.position.clone();
+ $('#otherView').click();
+ assert.deepEqual(app.camera.position.toArray(),hiddenView.toArray(),'stale viewpoint action cannot move to hidden furniture');
+ assert.equal(app.custom.solids,walls,'decorative furniture does not replace collision geometry');
+ assert.deepEqual(geometry(app.custom.d),original,'furniture toggle must not rewrite the plan');
+ $('#furnish').click();
+ assert.equal($('#otherView').hidden,false);
+
+ const sunBefore=app.renderer.toneMappingExposure;
+ $('#timeOfDay').click();
+ assert.notEqual(app.renderer.toneMappingExposure,sunBefore);
+ app.animate(app.prev+16);
+ const draws=app.renderer.renders;
+ app.animate(app.prev+16);
+ assert.equal(app.renderer.renders,draws,'stationary scene does not continuously redraw');
+ app.lookJoy.set(1,0);app.padHeld.add('w');
+ $('#facade').click();
+ assert.equal(app.mode,'outside');
+ assert.equal(app.lookJoy.length(),0);assert.equal(app.padHeld.size,0);
+ assert.equal(app.custom.top.visible,true);assert.equal(app.custom.lid.visible,false);
+ $('#axon').click();
+ assert.equal(app.custom.high.visible,false);assert.equal(app.custom.top.visible,false);
+ for(const [id,v] of Object.entries(app.custom.views)){
+  app.enter(id);
+  assert.ok(app.allowed(v.p[0],v.p[2]),`safe entry: ${id}`);
+  assert.equal(app.custom.high.visible,true);assert.equal(app.custom.lid.visible,true);
+ }
+ assert.equal(app.custom.wallMaterial.opacity,1);
+ assert.equal(app.custom.wallMaterial.transparent,false);
+
+ $('#saveDesign').click();
+ $('#sampleTwo').click();
+ $('#loadDesign').click();
+ assert.equal(app.planDialogOpen,true);assert.equal(app.orbit.enabled,false);
+ $('#libraryOpen').click();
+ assert.deepEqual(geometry(app.custom.d),original,'saved sample restores its exact walls and annotations');
+ assert.equal(app.planDialogOpen,false);
+ const shared=app.shareURL(location.href,app.custom.d);
+ assert.deepEqual(app.designFromHash(new URL(shared).hash),app.custom.d);
+ const json=JSON.stringify(app.custom.d);
+ await $('#importDesign').onchange({target:{files:[{size:json.length,text:async()=>json}],value:'test.json'}});
+ assert.deepEqual(geometry(app.custom.d),original,'JSON import restores exact plan');
+ await $('#importDesign').onchange({target:{files:[{size:1,text:async()=>'{'}],value:'bad.json'}});
+ assert.deepEqual(geometry(app.custom.d),original,'bad JSON preserves the current model');
+ assert.match($('#toast').textContent,/読み込めません/);
+ $('#sampleTwo').click();$('#undoDesign').click();
+ assert.deepEqual(geometry(app.custom.d),original);
+ $('#redoDesign').click();assert.equal(app.custom.d.name,examplePlan(2).name);
+ $('#mapView').click();
+ assert.equal(app.planDialogOpen,true);assert.equal($('#mapDialog').open,true);
+ $('#closeMap').click();assert.equal(app.planDialogOpen,false);
+
+ // A builder callback is tested independently of source-image recognition.
+ const imported={...examplePlan(2),name:'取込コールバック検査',annotations:[]};
+ delete imported.roomsReviewed;
+ globalThis.studioImportHooks.onBuild(imported);
+ assert.equal(app.custom.d.name,imported.name);
+ assert.equal(app.custom.furniture.children.length,0,'unreviewed areas have no invented furnishings');
+ assert.equal($('#furnish').hidden,true);
+ $('#tour').click();
+ assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+ assert.equal($('#otherView').hidden,true);
+ console.log('PASS: current studio entry, real scene/furnishing geometry, safe views, mode/input reset, idle rendering, save/JSON/share/history and import callback');
+} finally {
+ await fs.rm(temp,{recursive:true,force:true});
+}
