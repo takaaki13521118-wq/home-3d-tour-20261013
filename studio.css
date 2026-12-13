@@ -57,3 +57,22 @@ body.walkMode>header p,body.walkMode #routeToggle,body.walkMode #walkPlan{displa
  body.walkMode #turnAround{bottom:164px}
  #panel:not(.collapsed)~#lookControls,#panel:not(.collapsed)~#movePad{visibility:hidden}
 }
+#lighting{position:fixed;top:max(80px,calc(env(safe-area-inset-top) + 62px));left:50%;transform:translateX(-50%);z-index:4;white-space:nowrap}
+#lighting button{background:#19332ed9;color:white;min-height:44px;border:1px solid #fff5;box-shadow:var(--air);border-radius:22px;padding:8px 16px;font-size:13px}
+#panel:not(.collapsed)~#lighting{visibility:hidden}
+body.facade>header{color:white;text-shadow:0 1px 6px #000a}
+body.facade>header p{color:inherit}
+body.walkMode #movePad,body.walkMode #lookControls{opacity:.72;bottom:calc(79px + env(safe-area-inset-bottom))}
+body.walkMode #movePad:active,body.walkMode #lookControls:active{opacity:1}
+body.walkMode #turnAround,body.walkMode #levelView{font-size:0;width:44px;border-radius:50%;min-height:44px;bottom:115px;right:0}
+body.walkMode #turnAround{right:53px}
+body.walkMode #turnAround:before{content:"↶";font-size:21px}
+body.walkMode #levelView:before{content:"◎";font-size:20px}
+@media(max-height:500px) and (orientation:landscape){
+ #lighting{top:14px;left:57%}
+ body.walkMode #movePad,body.walkMode #lookControls{bottom:50px}
+}
+#studio button,#lighting button{-webkit-tap-highlight-color:transparent}
+body.walkMode #turnAround,body.walkMode #levelView{color:#153f37}
+body.walkMode #compass{background:#ffffffdf}
+@media(max-width:370px){#lighting button{padding:8px 10px}}

@@ -7,6 +7,9 @@ def embed(path):
     path=path.resolve()
     if path in cache:return cache[path]
     source=path.read_text()
+    if path.name=='atmosphere.mjs':
+        for file in (site/'materials').glob('*.webp'):
+            source=source.replace('./materials/'+file.name,'data:image/webp;base64,'+base64.b64encode(file.read_bytes()).decode())
     pattern=r'''(from\s+|import\s+)(['"])(\./[^'"]+)\2'''
     def replace(m):
         child=path.parent/m.group(3).split('?')[0]
@@ -16,7 +19,7 @@ def embed(path):
     return cache[path]
 main=base64.b64decode(embed(site/'studio.mjs').split(',',1)[1]).decode()
 html=(site/'index.html').read_text().replace('"./vendor/three.module.js"',json.dumps(uri((site/'vendor/three.module.js').read_text())))
-html=html.replace('<link rel="stylesheet" href="./studio.css?v=studio1">','<style>'+(site/'studio.css').read_text()+'</style>')
+html=html.replace('<link rel="stylesheet" href="./studio.css?v=living1">','<style>'+(site/'studio.css').read_text()+'</style>')
 html=re.sub(r'<script type="module">.*?</script>',lambda _: '<script type="module">'+main+'</script>',html,flags=re.S)
 html=html.replace('</body></html>','<!--\n'+(site/'vendor/LICENSE-three.txt').read_text()+'\n--></body></html>')
 Path(sys.argv[1]).write_text(html)

@@ -1,4 +1,5 @@
-import {stage} from './staging.mjs?v=studio1';
+import {batchBoxes,daylight,detailHome,surfaces as M} from './atmosphere.mjs?v=living1';
+import {stage} from './staging.mjs?v=living1';
 import {examplePlan} from './examples.mjs?v=studio1';
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
@@ -14,10 +15,10 @@ import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
 try{renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:false});}catch(e){$('#loading').style.display='none';$('#error').style.display='block';$('#error').textContent='3D表示にはWebGLが必要です。ChromeやSafariなどで開いてください。';throw e;}
-renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.25:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;document.body.prepend(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.65:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;document.body.prepend(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color('#e5ebe2');scene.fog=new T.Fog('#e5ebe2',35,100);
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.035,160);const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.085;orbit.minDistance=5;orbit.maxDistance=38;orbit.maxPolarAngle=Math.PI*.49;
-scene.add(new T.HemisphereLight(0xffffff,0xb8b19b,1.9));const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.035;scene.add(sun);scene.add(sun.target);
+let dirty=true,dusk=false; const ambient=new T.HemisphereLight(0xffffff,0xb8b19b,1.9);scene.add(ambient);const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.035;scene.add(sun);scene.add(sun.target);
 const mat=(c,extra={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...extra});
 function texture(type){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let seed=35;const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};if(type==='floor'){x.fillStyle='#bd8e63';x.fillRect(0,0,256,256);for(let r=0;r<8;r++){x.fillStyle=r%2?'#c69970':'#b98b63';x.fillRect(0,r*32,256,31);x.strokeStyle='#946d493f';x.beginPath();x.moveTo((r%3)*83,r*32);x.lineTo((r%3)*83,r*32+32);x.stroke();}for(let i=0;i<650;i++){x.strokeStyle=`rgba(90,55,25,${rand()*.1})`;let y=rand()*256;x.beginPath();x.moveTo(rand()*256,y);x.lineTo(rand()*256,y+rand()*2);x.stroke();}}else if(type==='siding'){x.fillStyle='#78815b';x.fillRect(0,0,256,256);for(let i=0;i<8;i++){x.fillStyle='#4d593c';x.fillRect(0,i*32,256,1);x.fillStyle='#a2a97b';x.fillRect(0,i*32+1,256,1);}for(let i=0;i<650;i++){x.fillStyle=`rgba(40,52,27,${rand()*.08})`;x.fillRect(rand()*256,rand()*256,rand()*85,1);}}else{x.fillStyle='#ddcfb4';x.fillRect(0,0,256,256);x.strokeStyle='#b7ac95';x.lineWidth=2;x.strokeRect(1,1,254,254);}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(type==='floor'?4:1,type==='floor'?4:1);t.anisotropy=8;return t;}
 const floorMat=mat('#ffffff',{map:texture('floor')}),green=mat('#ffffff',{map:texture('siding')}),white=mat('#f1eee3'),ivory=mat('#e7dfc8'),wood=mat('#c59b68'),trim=mat('#f4f0e6'),concrete=mat('#aaa99d'),roofmat=mat('#b97d50',{metalness:.35,roughness:.58}),glass=mat('#aac5c7',{transparent:true,opacity:.21,roughness:.16,depthWrite:false}),tile=mat('#ffffff',{map:texture('tile')}),dark=mat('#35483e');
@@ -34,7 +35,7 @@ function updateDesignUI(){
  $('#undoDesign').disabled=!designHistory.canUndo;$('#redoDesign').disabled=!designHistory.canRedo;
  $('#saveDesign').disabled=$('#exportDesign').disabled=!custom;$('#editCurrentPlan').disabled=custom?.d.version!==2;
  $('#designState').textContent=custom?'表示中の案を保存・書き出します。':'現在は最初の家を表示しています。';
- $('#modelNote').textContent=custom?.d.version===2?'家具は仮配置で、歩行中は通り抜けられます。部屋の輪郭で組み直した場合は床・天井もその形になります。出入口の種類・実寸は確認が必要です。階段の段差・屋根形状は自動復元しません。':custom?'入力条件から作成した平屋の概略モデルです。寸法・家具・設備は参考イメージです。':'提供図面をもとにした簡易3Dモデルです。図面で確認できた家具を簡略表示しています。形・寸法・質感は参考です。';
+ $('#modelNote').textContent=custom?.d.version===2?'家具・外構・屋根・窓の高さ・照明は演出用の仮設定です。歩行中は家具を通り抜けられます。部屋の輪郭で組み直した場合は床・天井もその形になります。出入口の種類・実寸は確認が必要です。階段の段差・屋根形状は自動復元しません。':custom?'入力条件から作成した平屋の概略モデルです。寸法・家具・設備は参考イメージです。':'提供図面をもとにした簡易3Dモデルです。図面で確認できた家具を簡略表示しています。形・寸法・質感は参考です。';
  const summary=$('#areaSummary');summary.replaceChildren();
  if(custom){const total=document.createElement('div');total.textContent=`${custom.d.version===2?'矩形の仮床面積':'概算面積'} ${(custom.d.width*custom.d.depth).toFixed(1)} m²`;summary.append(total);const list=document.createElement('ul');list.id='roomAreas';for(const r of custom.rooms){const item=document.createElement('li');item.textContent=`${r.name}：${((r.x2-r.x1)*(r.z2-r.z1)).toFixed(1)} m²`;list.append(item);}summary.append(list);const note=document.createElement('div');note.textContent='壁厚を差し引く前の参考値です。';summary.append(note);}
 }
@@ -45,6 +46,7 @@ function updateCurrentRoom(){let id=roomAt(camera.position.x,camera.position.z);
 
 const originalRoomsHTML=$('.room').innerHTML;
 function updateFloorPlanView(m) {
+ dirty=true;
  const button = $('#floorPlanToggle');
  const overlay = custom?.floorPlanOverlay;
  button.hidden = !overlay || m !== 'cut';
@@ -76,8 +78,19 @@ $('#floorPlanToggle').onclick = () => {
  custom.showFloorPlan = !custom.showFloorPlan;
  updateFloorPlanView(mode);
 };
-function customVisibility(m){updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}
-function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
+function mood(){
+ daylight(scene,sun,ambient,renderer,mode,dusk);
+ $('#timeOfDay').textContent=dusk?'昼景に戻す':'夕景を見る';
+}
+T.DefaultLoadingManager.onLoad=()=>mood();
+$('#timeOfDay').onclick=()=>{dusk=!dusk;mood()};
+function customVisibility(m){
+ mood();
+ document.body.classList.toggle('facade',m==='outside');
+ $('#lighting').hidden=m==='cut'||!custom;
+ $('#otherView').hidden=m!=='inside'||!custom?.island||!custom?.seating||!custom.furniture.visible;
+updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';for(const door of custom.outerDoors??[])door.visible=m!=='outside';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}
+function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
 function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
  const W=d.width/2,D=d.depth/2,C=d.height;
  const b=(w,h,dep,x,y,z,m=white,g=low)=>box(w,h,dep,x,y,z,m,g);
@@ -109,33 +122,37 @@ function buildPlanDesign(d,record=true){
    const material = {wet: tile, tatami: tatamiFloor}[room.kind];
    if (material) finishes.set(JSON.stringify(room.polygon), material);
   }
-  for(const p of outlines)polygonMesh(p,F,finishes.get(JSON.stringify(p)) ?? floorMat,low);
- }else{b(fw,.4,fd,fx,.2,fz,concrete);b(fw,.16,fd,fx,F-.08,fz,floorMat);}b(130,.1,130,0,-.12,0,d.roomsReviewed?white:concrete);
+  for(const p of outlines)polygonMesh(p,F,finishes.get(JSON.stringify(p)) ?? M.floor,low);
+ }else{b(fw,.4,fd,fx,.2,fz,concrete);b(fw,.16,fd,fx,F-.08,fz,floorMat);}
  for(const w of d.walls){const length=Math.hypot(w.x2-w.x1,w.z2-w.z1),x=(w.x1+w.x2)/2,z=(w.z1+w.z2)/2,angle=-Math.atan2(w.z2-w.z1,w.x2-w.x1);
   const wb=(h,depth,y,m,g)=>{const mesh=b(length,h,depth,x,y,z,m,g);mesh.rotation.y=angle;};
   const piece=(lo,hi)=>{for(const [a,e,g] of [[lo,Math.min(hi,1.15),low],[Math.max(lo,1.15),hi,high]])if(e>a)wb(e-a,d.thickness,F+(a+e)/2,wallMaterial,g);};
   if(w.kind==='door'){
    const doorHeight=Math.min(2.05,d.height-.05);piece(doorHeight,d.height);
    const frame=new T.Group();frame.rotation.y=angle;frame.position.set(x,F,z);low.add(frame);
-   for(const side of [-1,1])b(.045,doorHeight,.08,side*(length/2-.0225),doorHeight/2,0,wood,frame);
-   b(length,.045,.08,0,doorHeight-.0225,0,wood,frame);
+   for(const side of [-1,1])b(.045,doorHeight,.08,side*(length/2-.0225),doorHeight/2,0,M.cedar,frame);
+   b(length,.045,.08,0,doorHeight-.0225,0,M.cedar,frame);
    // A schematic leaf opened 90 degrees leaves the passage clear.
-   const leaf=b(.035,doorHeight-.07,Math.max(.1,length-.09),-length/2+.055,(doorHeight-.07)/2,(length-.09)/2,wood,frame);
+   const leaf=b(.035,doorHeight-.07,Math.max(.1,length-.09),-length/2+.055,(doorHeight-.07)/2,(length-.09)/2,M.cedar,frame);
    leaf.userData.planDoor=true;
+   const knob=b(.09,.04,.12,-length/2+.055,.994,Math.max(.05,length-.20),M.brass,frame);
+   if((Math.abs(w.x1-w.x2)<.01&&(x<bounds.minX+d.thickness||x>bounds.maxX-d.thickness))||(Math.abs(w.z1-w.z2)<.01&&(z<bounds.minZ+d.thickness||z>bounds.maxZ-d.thickness))){
+    (custom.outerDoors??=[]).push(leaf,knob);knob.userData.planDoor=true;
+   }
   }
-  else if(w.kind==='window'){const upperHeight=Math.min(2,d.height-.1);piece(0,.85);piece(upperHeight,d.height);wb(upperHeight-.85,.04,F+(upperHeight+.85)/2,glass,high);
+  else if(w.kind==='window'){const upperHeight=Math.min(2.32,d.height-.1);piece(0,.85);piece(upperHeight,d.height);wb(upperHeight-.85,.04,F+(upperHeight+.85)/2,M.glass,high);
    const frame = new T.Group();
    frame.position.set(x,F,z);
    frame.rotation.y = angle;
    high.add(frame);
    const rail = Math.min(.045, length / 4);
-   for (const end of [-1, 1]) b(rail,upperHeight-.85,.065,end*(length-rail)/2,(upperHeight+.85)/2,0,dark,frame);
-   b(length,rail,.075,0,upperHeight-rail/2,0,dark,frame);
-   wb(rail,d.thickness+.035,F+.85,wood,low);}
+   for (const end of [-1, 1]) b(rail,upperHeight-.85,.065,end*(length-rail)/2,(upperHeight+.85)/2,0,M.sash,frame);
+   b(length,rail,.075,0,upperHeight-rail/2,0,M.sash,frame);
+   wb(rail,d.thickness+.035,F+.85,M.cedar,low);}
   else piece(0,d.height);
   if(w.kind!=='door')wb(.075,d.thickness+.025,F+.0375,white,low);
  }
- if(d.roof==='flat')b(fw+.3,.1,fd+.3,fx,F+d.height+.1,fz,roofmat,top);
+ detailHome(custom,F,box,outlines);
  if(outlines.length){const ceiling=white.clone();ceiling.side=T.DoubleSide;owned.add(ceiling);for(const p of outlines)polygonMesh(p,F+d.height,ceiling,lid);}else b(fw,.07,fd,fx,F+d.height,fz,white,lid);
  $('#spaceChoices').replaceChildren();$('.room').replaceChildren();
  const roomName=(r,i)=>{const names=(d.annotations??[]).filter(a=>spaceAt(space,(a.x-.5)*d.width,(a.y-.5)*d.depth)===i).map(a=>a.name);return [...new Set(names)].join('・')||(space.provisional?'部屋候補':'空間')+(i+1);};
@@ -143,7 +160,12 @@ function buildPlanDesign(d,record=true){
  for(const {id,r,name} of choices){custom.views[id]={p:[r.point.x,F+1.58,r.point.z],yaw:r.yaw??0,name};const button=document.createElement('button');button.dataset.room=id;button.textContent=name+'へ入る';button.onclick=()=>enter(id);$('.room').append(button);const pick=document.createElement('button');pick.textContent=name+'へ入る';pick.onclick=()=>{$('#spaceDialog').close();enter(id);};$('#spaceChoices').append(pick);}
  for(const a of d.annotations??[]){const x=(a.x-.5)*d.width,z=(a.y-.5)*d.depth;const c=document.createElement('canvas');c.width=512;c.height=100;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,512,100);cx.fillStyle=semanticKinds[a.kind].color;cx.font='bold 68px sans-serif';cx.textAlign='center';cx.fillText(a.name,256,65);const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;const material=new T.SpriteMaterial({map:tx,depthTest:false,toneMapped:false});owned.add(material);const sp=new T.Sprite(material);sp.position.set(x,F+1.25,z);sp.scale.set(2.9,.57,1);names.add(sp);const tint=new T.MeshBasicMaterial({color:semanticKinds[a.kind].color,transparent:true,opacity:.22,depthWrite:false});owned.add(tint);if(a.polygon)polygonMesh(a.polygon,F+.008,tint,names);else b((a.right-a.left)*d.width,.008,(a.bottom-a.top)*d.depth,((a.left+a.right)/2-.5)*d.width,F+.008,((a.top+a.bottom)/2-.5)*d.depth,tint,names);}
  custom.furniture=stage(custom,F,box,mat,T);
- if(custom.seating&&custom.views.planWalk){
+ for(const group of [low,high,top,custom.furniture])batchBoxes(group);
+ if(custom.island){
+  const view=custom.views.planWalk;
+  const delta=custom.island.position.clone().sub(new T.Vector3(...view.p));
+  if(Math.hypot(delta.x,delta.z)>1.55)view.yaw=Math.atan2(-delta.x,-delta.z);
+ }else if(custom.seating&&custom.views.planWalk){
   const v=custom.views.planWalk,[x,,z]=v.p;
   const dx=custom.seating.x-x,dz=custom.seating.z-z;
   if(Math.hypot(dx,dz)>1.2)v.yaw=Math.atan2(-dx,-dz);
@@ -174,13 +196,13 @@ function resetView(){if(mode!=='inside')return;resetInput();pitch=REST_PITCH;cam
 let mode='outside',yaw=0,pitch=0,drag=null,cutStart=null;const keys=new Set();
 const planRay=new T.Raycaster(),planPlane=new T.Plane(new T.Vector3(0,1,0),-F),planPoint=new T.Vector3(),planMouse=new T.Vector2();
 let routeEnabled=false,routeStart=null,routeComplete=false;
-function clearRouteGeometry(){routeGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});routeGroup.clear();}
+function clearRouteGeometry(){dirty=true;routeGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});routeGroup.clear();}
 function resetRoute(){clearRouteGeometry();routeEnabled=false;routeStart=null;routeComplete=false;const button=$('#routeToggle');button.classList.remove('active');button.setAttribute('aria-pressed','false');button.textContent='動線を表示';}
 function routeBounds(){return custom?{minX:-custom.d.width/2,maxX:custom.d.width/2,minZ:-custom.d.depth/2,maxZ:custom.d.depth/2}:{minX:-1,maxX:1,minZ:-1,maxZ:1};}
 function routeMarker(p,color){const marker=new T.Mesh(new T.CircleGeometry(.13,24),new T.MeshBasicMaterial({color,side:T.DoubleSide,depthTest:false}));marker.rotation.x=-Math.PI/2;marker.position.set(p.x,F+.13,p.z);marker.renderOrder=11;routeGroup.add(marker);}
 function drawRoute(start,end){const bounds=routeBounds(),span=Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ),path=findWalkRoute(start,end,{...bounds,walkable:allowed,step:Math.max(.2,span/140)});clearRouteGeometry();routeMarker(start,'#2e7d56');if(!path){routeStart=null;routeComplete=false;clearRouteGeometry();showToast('通れる動線が見つかりません。出入口を選び直してください。');return false;}const points=path.map(p=>new T.Vector3(p.x,F+.14,p.z));const curve=new T.CurvePath();for(let i=1;i<points.length;i++)curve.add(new T.LineCurve3(points[i-1],points[i]));const line=new T.Mesh(new T.TubeGeometry(curve,Math.max(16,points.length*8),.045,6,false),new T.MeshBasicMaterial({color:'#e36d24',depthTest:false}));line.renderOrder=10;routeGroup.add(line);routeMarker(end,'#e36d24');routeComplete=true;showToast('動線を表示しました。別の経路は床を2点タップ。');return true;}
-function selectRoutePoint(p){if(!allowed(p.x,p.z)){showToast('壁や家具から離れた床を選んでください。');return;}if(!routeStart||routeComplete){routeStart={x:p.x,z:p.z};routeComplete=false;clearRouteGeometry();routeMarker(routeStart,'#2e7d56');showToast('出発点を選びました。行き先の床をタップしてください。');return;}drawRoute(routeStart,{x:p.x,z:p.z});}
-$('#routeToggle').onclick=()=>{if(mode!=='cut'){setMode('cut');if(routeEnabled){showToast('動線を表示しました。');return;}}routeEnabled=!routeEnabled;const button=$('#routeToggle');button.classList.toggle('active',routeEnabled);button.setAttribute('aria-pressed',String(routeEnabled));button.textContent=routeEnabled?'動線を隠す':'動線を表示';routeGroup.visible=routeEnabled&&mode==='cut';if(!routeEnabled)return;if(!routeStart){const views=custom?.views||roomViews;const entry=views.customEntry||views.entry,living=views.customLiving||views.living;if(entry&&living&&allowed(entry.p[0],entry.p[2])&&allowed(living.p[0],living.p[2])){routeStart={x:entry.p[0],z:entry.p[2]};if(drawRoute(routeStart,{x:living.p[0],z:living.p[2]}))return;routeStart=null;clearRouteGeometry();}showToast('床を2点タップして動線を指定してください。');}};
+function selectRoutePoint(p){dirty=true;if(!allowed(p.x,p.z)){showToast('壁や家具から離れた床を選んでください。');return;}if(!routeStart||routeComplete){routeStart={x:p.x,z:p.z};routeComplete=false;clearRouteGeometry();routeMarker(routeStart,'#2e7d56');showToast('出発点を選びました。行き先の床をタップしてください。');return;}drawRoute(routeStart,{x:p.x,z:p.z});}
+$('#routeToggle').onclick=()=>{dirty=true;if(mode!=='cut'){setMode('cut');if(routeEnabled){showToast('動線を表示しました。');return;}}routeEnabled=!routeEnabled;const button=$('#routeToggle');button.classList.toggle('active',routeEnabled);button.setAttribute('aria-pressed',String(routeEnabled));button.textContent=routeEnabled?'動線を隠す':'動線を表示';routeGroup.visible=routeEnabled&&mode==='cut';if(!routeEnabled)return;if(!routeStart){const views=custom?.views||roomViews;const entry=views.customEntry||views.entry,living=views.customLiving||views.living;if(entry&&living&&allowed(entry.p[0],entry.p[2])&&allowed(living.p[0],living.p[2])){routeStart={x:entry.p[0],z:entry.p[2]};if(drawRoute(routeStart,{x:living.p[0],z:living.p[2]}))return;routeStart=null;clearRouteGeometry();}showToast('床を2点タップして動線を指定してください。');}};
 function roomAt(x,z){if(custom?.d.version===2){const i=spaceAt(custom.space,x,z),b=custom.space.bounds;return i>=0?(i?'planRoom'+i:'planWalk'):x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ?'planWalk':null;}if(custom){return custom.rooms.find(r=>x>=r.x1&&x<=r.x2&&z>=r.z1&&z<=r.z2)?.id||null;}return null;}
 function enterFromPlan(clientX,clientY){const rect=renderer.domElement.getBoundingClientRect();planMouse.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);planRay.setFromCamera(planMouse,camera);if(planRay.ray.intersectPlane(planPlane,planPoint)){if(routeEnabled){selectRoutePoint(planPoint);return;}const room=roomAt(planPoint.x,planPoint.z);if(room){if(custom?.d.version===2){const insideFloor=Math.abs(planPoint.x)<custom.d.width/2-.12&&Math.abs(planPoint.z)<custom.d.depth/2-.12;if(!(passWalls?insideFloor:allowed(planPoint.x,planPoint.z))){showToast('壁から離れた床をタップしてください。');return;}enter(room);camera.position.x=planPoint.x;camera.position.z=planPoint.z;}else enter(room);}}}
 const mobile=()=>matchMedia('(max-width:700px), (max-height:500px) and (orientation:landscape)').matches;
@@ -194,7 +216,19 @@ function fitOverview(reset=false){if(mode==='inside'){lastFitFactor=1;return;}co
 function syncPassWalls(){const button=$('#passWalls');button.hidden=mode!=='inside'||custom?.d.version!==2;$('#walkPlan').hidden=button.hidden;button.setAttribute('aria-pressed',String(passWalls));button.textContent=passWalls?'壁通り抜け：ON':'壁通り抜け：OFF';if(mode==='inside'&&custom?.d.version===2)$('#helpText').textContent=passWalls?'壁を通り抜けて移動できます。通常の歩行に戻すにはOFFにしてください。':'十字キーで歩く／右スティックで回転。別の部屋へは「間取りから移動」も使えます。';if(custom?.wallMaterial){custom.wallMaterial.transparent=false;custom.wallMaterial.opacity=1;custom.wallMaterial.depthWrite=true;custom.wallMaterial.needsUpdate=true;}}
 $('#chooseSpace').onclick=()=>{resetInput();planDialogOpen=true;orbit.enabled=false;$('#spaceDialog').showModal();};$('#closeSpaces').onclick=()=>$('#spaceDialog').close();$('#spaceDialog').addEventListener('close',()=>{planDialogOpen=false;orbit.enabled=mode!=='inside';});
 $('#walkPlan').onclick=()=>{setMode('cut');if(routeEnabled){resetRoute();routeGroup.visible=false;}showToast('移動したい部屋の、壁から離れた床をタップしてください。');};
-function setMode(m){const span=custom?Math.max(custom.d.width,custom.d.depth):10;orbit.maxDistance=Math.max(38,span*3);camera.far=Math.max(160,span*9);scene.fog.near=Math.max(35,span*3);scene.fog.far=Math.max(100,span*7);renderer.shadowMap.needsUpdate=true;mode=m;locatedRoom=null;resetInput();cutStart=null;renderer.domElement.style.cursor=m==='cut'?'pointer':m==='inside'?'crosshair':'grab';orbit.enabled=m!=='inside';roof.visible=m==='outside';ceiling.visible=m==='inside';upper.visible=m!=='cut';labels.visible=m==='cut';routeGroup.visible=m==='cut'&&routeEnabled;$('#routeToggle').style.display='block';$('#routeToggle').textContent=m==='cut'?(routeEnabled?'動線を隠す':'動線を表示'):'動線を見る';$('#routeToggle').setAttribute('aria-label',m==='cut'?'間取りの動線を表示または非表示':'間取り画面に切り替えて動線を見る');$('#movePad').style.display=m==='inside'?'grid':'none';$('#lookControls').style.display=m==='inside'?'block':'none';document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));document.querySelectorAll('[data-room]').forEach(b=>b.classList.remove('active'));$('#status').textContent={outside:'EXTERIOR · 外観',cut:'FLOOR PLAN · 間取り',inside:'WALK THROUGH · 室内'}[m];$('#helpTitle').textContent=m==='inside'?'室内を見渡す・歩く':m==='cut'?'屋根を外して、間取りを見る':'家をぐるっと見渡す';$('#helpText').innerHTML=m==='inside'?(mobile()?'左の十字キーで歩く ／ 右スティックか画面ドラッグで回転':'ドラッグ：見回す ／ <span class="key">W A S D</span> または矢印：歩く<br>十字キーと右スティックで、歩きながら見回せます。'):m==='cut'?(mobile()?'動線を表示 → 床を2点タップ ／ ドラッグで回転':'動線を表示 → 床を2点クリック ／ ドラッグで回転'):(mobile()?'1本指で回転 ／ 2本指で拡大・縮小':'左ドラッグ：回転 ／ ホイール：拡大・縮小 ／ 右ドラッグ：平行移動');camera.fov=m==='inside'?70:48;camera.updateProjectionMatrix();syncPanelForMode();syncPassWalls();customVisibility(m);if(m==='cut'){camera.position.set(-10,17,14);orbit.target.set(0,0,0);orbit.update();$('#location').textContent='屋根・壁の上部を非表示';}if(m==='outside'){camera.position.set(-16,10,18);orbit.target.set(0,1.6,.3);orbit.update();$('#location').textContent='南西からの外観';}if(custom&&m!=='inside'){const b=custom.space?.bounds,cx=b?(b.minX+b.maxX)/2:0,cz=b?(b.minZ+b.maxZ)/2:0,distance=(b?Math.max(b.maxX-b.minX,b.maxZ-b.minZ):Math.max(custom.d.width,custom.d.depth))*1.5;camera.position.set(cx-distance,m==='cut'?distance:distance*.65,cz+distance);orbit.target.set(cx,1,cz);orbit.update();}fitOverview(true);}
+function setMode(m){const span=custom?Math.max(custom.d.width,custom.d.depth):10;orbit.maxDistance=Math.max(38,span*3);camera.far=Math.max(160,span*9);scene.fog.near=Math.max(35,span*3);scene.fog.far=Math.max(100,span*7);renderer.shadowMap.needsUpdate=true;mode=m;locatedRoom=null;resetInput();cutStart=null;renderer.domElement.style.cursor=m==='cut'?'pointer':m==='inside'?'crosshair':'grab';orbit.enabled=m!=='inside';roof.visible=m==='outside';ceiling.visible=m==='inside';upper.visible=m!=='cut';labels.visible=m==='cut';routeGroup.visible=m==='cut'&&routeEnabled;$('#routeToggle').style.display='block';$('#routeToggle').textContent=m==='cut'?(routeEnabled?'動線を隠す':'動線を表示'):'動線を見る';$('#routeToggle').setAttribute('aria-label',m==='cut'?'間取りの動線を表示または非表示':'間取り画面に切り替えて動線を見る');$('#movePad').style.display=m==='inside'?'grid':'none';$('#lookControls').style.display=m==='inside'?'block':'none';document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));document.querySelectorAll('[data-room]').forEach(b=>b.classList.remove('active'));$('#status').textContent={outside:'EXTERIOR · 外観',cut:'FLOOR PLAN · 間取り',inside:'WALK THROUGH · 室内'}[m];$('#helpTitle').textContent=m==='inside'?'室内を見渡す・歩く':m==='cut'?'屋根を外して、間取りを見る':'家をぐるっと見渡す';$('#helpText').innerHTML=m==='inside'?(mobile()?'左の十字キーで歩く ／ 右スティックか画面ドラッグで回転':'ドラッグ：見回す ／ <span class="key">W A S D</span> または矢印：歩く<br>十字キーと右スティックで、歩きながら見回せます。'):m==='cut'?(mobile()?'動線を表示 → 床を2点タップ ／ ドラッグで回転':'動線を表示 → 床を2点クリック ／ ドラッグで回転'):(mobile()?'1本指で回転 ／ 2本指で拡大・縮小':'左ドラッグ：回転 ／ ホイール：拡大・縮小 ／ 右ドラッグ：平行移動');camera.fov=m==='inside'?(camera.aspect<.75?83:68):48;camera.updateProjectionMatrix();syncPanelForMode();syncPassWalls();customVisibility(m);if(m==='cut'){camera.position.set(-10,17,14);orbit.target.set(0,0,0);orbit.update();$('#location').textContent='屋根・壁の上部を非表示';}if(m==='outside'){camera.position.set(-16,10,18);orbit.target.set(0,1.6,.3);orbit.update();$('#location').textContent='南西からの外観';}if(custom&&m!=='inside'){const b=custom.space?.bounds,cx=b?(b.minX+b.maxX)/2:0,cz=b?(b.minZ+b.maxZ)/2:0,distance=(b?Math.max(b.maxX-b.minX,b.maxZ-b.minZ):Math.max(custom.d.width,custom.d.depth))*1.5;camera.position.set(cx-distance,m==='cut'?distance:distance*.65,cz+distance);orbit.target.set(cx,1,cz);orbit.update();}fitOverview(true);
+ if(m==='outside'&&custom?.space){
+  const {minX,maxX,minZ,maxZ}=custom.space.bounds;
+  const e=custom.entry,side=e?.side??1,fromX=e?.axis;
+  const dir=new T.Vector3(fromX?side:-.44,.205,fromX?.44:side).normalize();
+  const w=maxX-minX,h=maxZ-minZ;
+  const projected=Math.abs(dir.z)*w+Math.abs(dir.x)*h;
+  const dist=Math.max(span*1.12,projected*1.29/camera.aspect+2,10);
+  orbit.target.set((minX+maxX)/2+(e?e.x*.086:0),1.47,(minZ+maxZ)/2+(e?e.z*.086:0));
+  camera.position.copy(orbit.target).addScaledVector(dir,dist);
+  orbit.update();
+ }
+}
 function enter(id){const r=(custom?custom.views:roomViews)[id];if(!r)return;setMode('inside');camera.position.fromArray(r.p);if(custom?.fillLight)custom.fillLight.position.set(r.p[0],F+custom.d.height-.25,r.p[2]);yaw=r.yaw;pitch=REST_PITCH;indoorLook();$('#location').textContent=r.name;document.querySelector(`[data-room="${id}"]`).classList.add('active');closeMobilePanel();}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>b.dataset.mode==='inside'?enter(interiorStartRoom(custom)):setMode(b.dataset.mode));document.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>enter(b.dataset.room));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{setMode('outside');const p={sw:[-16,10,18],se:[17,10,18],ne:[17,10,-18],nw:[-17,10,-18]}[b.dataset.view];camera.position.fromArray(p);if(custom)camera.position.multiplyScalar(Math.max(custom.d.width,custom.d.depth)/10);fitOverview(true);$('#location').textContent=b.textContent;closeMobilePanel();});$('#reset').onclick=()=>setMode('outside');$('#togglePanel').onclick=()=>setPanelOpen($('#panel').classList.contains('collapsed'));$('#shot').onclick=()=>{renderer.render(scene,camera);const a=document.createElement('a');a.download='house-3d.png';a.href=renderer.domElement.toDataURL('image/png');a.click();};
 const shareHouse=async()=>{if(location.protocol==='file:'){showToast('保存版は「モデルを書き出す」で共有してください。');return;}const url=custom?shareURL(location.href,custom.d):location.href.split('#')[0]+'#original';if(url.length>8000){showToast('図面モデルは大きいため「モデルを書き出す」でJSONを共有してください。');return;}try{if(navigator.share){await navigator.share({title:'住まいの3Dビュー',text:'家の外観と室内を見られます。',url});return;}if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);showToast('URLをコピーしました。LINEに貼り付けてください。');return;}window.prompt('このURLをコピーしてLINEに貼り付けてください',url);}catch(e){if(e.name!=='AbortError')window.prompt('このURLをコピーしてLINEに貼り付けてください',url);}};$('#share').onclick=shareHouse;$('#shareQuick').onclick=shareHouse;
@@ -203,7 +237,12 @@ const viewerGestureSurface='body > canvas,header,.north,.foot,#movePad,#lookCont
 for(const type of ['contextmenu','selectstart'])document.addEventListener(type,e=>{if(e.target?.closest?.(viewerGestureSurface))e.preventDefault();});
 window.addEventListener('keydown',e=>{if(planDialogOpen||e.target.matches('input,select,textarea'))return;if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())){if(mode==='inside')e.preventDefault();keys.add(e.key.toLowerCase());}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',resetInput);document.querySelectorAll('[data-key]').forEach(b=>{let pointer=null,started=0;const release=(e,tap)=>{if(pointer!==e.pointerId)return;pointer=null;padHeld.delete(b.dataset.key);b.classList.remove('pressed');if(tap&&mode==='inside'&&performance.now()-started<180){const f=b.dataset.key==='w'?1:b.dataset.key==='s'?-1:0,s=b.dataset.key==='d'?1:b.dataset.key==='a'?-1:0;const p=slideMove(camera.position.x,camera.position.z,(-Math.sin(yaw)*f+Math.cos(yaw)*s)*.25,(-Math.cos(yaw)*f-Math.sin(yaw)*s)*.25,allowed);camera.position.x=p.x;camera.position.z=p.z;}};b.onpointerdown=e=>{if(mode!=='inside'||pointer!==null)return;e.preventDefault();pointer=e.pointerId;started=performance.now();padHeld.add(b.dataset.key);b.classList.add('pressed');b.setPointerCapture(e.pointerId);};b.onpointerup=e=>release(e,true);b.onpointercancel=b.onlostpointercapture=e=>release(e,false);});
 function allowed(x,z){if(custom?.d.version===2){const b=custom.space.bounds;if(x<=b.minX+.12||x>=b.maxX-.12||z<=b.minZ+.12||z>=b.maxZ-.12)return false;return mode==='inside'&&passWalls?true:planAllowed(custom.d,x,z,custom.solids);}if(custom){if(Math.abs(x)>=custom.d.width/2-.14||Math.abs(z)>=custom.d.depth/2-.14)return false;return !custom.solids.some(s=>Math.abs(x-s.x)<s.w/2+.09&&Math.abs(z-s.z)<s.d/2+.09);}return false;}
-let prev=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.05);prev=now;joystickControllers.forEach(c=>c.update(dt));if(mode==='inside'&&!planDialogOpen){updateStickLook(dt);const keyForward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),keySide=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);const padX=Number(padHeld.has('d'))-Number(padHeld.has('a')),padY=Number(padHeld.has('s'))-Number(padHeld.has('w'));const {forward,side}=walkingVector(keyForward,keySide,padX,padY),speed=+$('#walkSpeed').value;const alpha=1-Math.exp(-22*dt);velocity.x+=(( -Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed-velocity.x)*alpha;velocity.y+=((-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed-velocity.y)*alpha;const next=slideMove(camera.position.x,camera.position.z,velocity.x*dt,velocity.y*dt,allowed);camera.position.x=next.x;camera.position.z=next.z;indoorLook();updateCurrentRoom();}else orbit.update();const dir=new T.Vector3();camera.getWorldDirection(dir);$('#compass').style.transform=`rotate(${Math.atan2(dir.x,-dir.z)}rad)`;renderer.render(scene,camera);}setMode('outside');$('#loading').style.display='none';requestAnimationFrame(animate);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.25:2));renderer.setSize(innerWidth,innerHeight);fitOverview(false);});
+// Stop redrawing a still view while preserving input and orbit damping.
+const lastPosition=new T.Vector3(),lastRotation=new T.Quaternion();
+let prev=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.05);prev=now;joystickControllers.forEach(c=>c.update(dt));if(mode==='inside'&&!planDialogOpen){updateStickLook(dt);const keyForward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),keySide=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);const padX=Number(padHeld.has('d'))-Number(padHeld.has('a')),padY=Number(padHeld.has('s'))-Number(padHeld.has('w'));const {forward,side}=walkingVector(keyForward,keySide,padX,padY),speed=+$('#walkSpeed').value;const alpha=1-Math.exp(-22*dt);velocity.x+=(( -Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed-velocity.x)*alpha;velocity.y+=((-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed-velocity.y)*alpha;const next=slideMove(camera.position.x,camera.position.z,velocity.x*dt,velocity.y*dt,allowed);camera.position.x=next.x;camera.position.z=next.z;indoorLook();updateCurrentRoom();}else orbit.update();const dir=new T.Vector3();camera.getWorldDirection(dir);$('#compass').style.transform=`rotate(${Math.atan2(dir.x,-dir.z)}rad)`;if(dirty||renderer.shadowMap.needsUpdate||!lastPosition.equals(camera.position)||!lastRotation.equals(camera.quaternion)){
+ dirty=false;renderer.render(scene,camera);
+ lastPosition.copy(camera.position);lastRotation.copy(camera.quaternion);
+}}setMode('outside');$('#loading').style.display='none';requestAnimationFrame(animate);window.addEventListener('resize',()=>{dirty=true;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.65:2));renderer.setSize(innerWidth,innerHeight);fitOverview(false);});
 // Exposed read-only diagnostic snapshot for local verification.
 window.houseViewerState=()=>({mode,meshes:scene.children.length,roof:roof.visible,upper:upper.visible,position:camera.position.toArray(),webgl:!!renderer.getContext()});
 
@@ -249,15 +288,35 @@ function refreshStudio(m){
 function focusPlan(){
  if(custom?.d.version!==2)return;
  const d=custom.d;
- const height=Math.max(d.depth*1.66,d.width*1.25/camera.aspect);
+ const height=Math.max(d.depth*1.66,d.width*1.315/camera.aspect);
  camera.position.set(.04*height,.86*height,.59*height);
  orbit.target.set(0,.62,0);orbit.update();lastFitFactor=Math.max(1,.78/camera.aspect);
 }
 $('#axon').onclick=()=>{setMode('cut');focusPlan()};
 $('#tour').onclick=()=>{
  enter(interiorStartRoom(custom));
- if(custom?.seating){pitch=-.27;indoorLook()}
+ if(custom?.island&&custom.furniture.visible){
+  composedView(true);
+ }else if(custom?.seating){pitch=-.2;indoorLook()}
 };
+function composedView(kitchen){
+ const target=kitchen?custom.island.position:custom.seating;
+ const [x,y,z]=custom.views.planWalk.p;
+ // Keep the viewpoint in the same room and on the accessible side of walls.
+ const aim=target.clone().sub(new T.Vector3(x,F,z)).normalize();
+ const move=aim.clone().multiplyScalar(kitchen?-.38:-1.45);
+ if(kitchen)move.add(new T.Vector3(aim.z,0,-aim.x).multiplyScalar(1.04));
+ camera.position.set(x,y,z);
+ for(let j=1;j<=15;j++){
+  const u=x+move.x*j/15,v=z+move.z*j/15;
+  if(!allowed(u,v)||spaceAt(custom.space,u,v)!==spaceAt(custom.space,x,z))break;
+  camera.position.set(u,y,v);
+ }
+ yaw=Math.atan2(camera.position.x-target.x,camera.position.z-target.z);
+ pitch=kitchen?-.129:-.205;indoorLook();
+ $('#otherView').textContent=kitchen?'リビング':'キッチン';
+}
+$('#otherView').onclick=()=>composedView($('#otherView').textContent==='キッチン');
 $('#facade').onclick=()=>setMode('outside');
 $('#furnish').onclick=()=>{
  const group=custom?.furniture;if(!group)return;
@@ -316,4 +375,10 @@ $('#mapDialog').onclose=()=>{if(!$('#planDialog').open){planDialogOpen=false;orb
 $('#revise').onclick=()=>{$('#mapDialog').close();$('#openPlanImport').click();if(custom?.floorPlanOverlay)$('#fixBar').scrollIntoView({block:'start'})};
 $('#sampleOne').onclick=()=>buildDesign(examplePlan(1));
 $('#sampleTwo').onclick=()=>buildDesign(examplePlan(2));
-if(!custom)buildDesign(examplePlan(1));
+if(!custom){
+ buildDesign(examplePlan(1));
+ const launch=new URLSearchParams(location.search);
+ dusk=launch.get('time')==='dusk';
+ if(launch.get('view')==='kitchen')$('#tour').click();
+ if(launch.get('view')==='garden')$('#facade').click();
+}
