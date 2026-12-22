@@ -1,5 +1,5 @@
-import {frameCount,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=walk3';
-import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=walk2';
+import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=rooms1';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=rooms1';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -49,9 +49,9 @@ export async function exampleFrames(signal){
   return files;
 }
 
-function solve(files,dim,signal,progress){
+function solve(files,dim,signal,progress,breaks){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=walk2',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=rooms1',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -63,7 +63,7 @@ function solve(files,dim,signal,progress){
       if(data.recon||data.error)finish(data.error,data.recon);
       else progress(data);
     };
-    worker.postMessage({files,dim});
+    worker.postMessage({files,dim,breaks});
   });
 }
 
@@ -84,8 +84,8 @@ export function openWalk($,OrbitControls){
   }
   function reset(msg=''){
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;
-    for(const id of ['Png','Ply','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
-    el('Screen').replaceChildren();el('Links').replaceChildren();el('File').value='';page('Intro');status(msg);
+    for(const id of ['Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    el('Screen').replaceChildren();el('Links').replaceChildren();el('Spaces').replaceChildren();el('File').value='';page('Intro');status(msg);
     if(msg)el('Status').scrollIntoView({block:'nearest'});
   }
   const visibility=()=>{
@@ -99,7 +99,7 @@ export function openWalk($,OrbitControls){
   el('Finish').onclick=()=>{if(finishLive){el('Finish').disabled=true;finishLive()}};
   el('Start').onclick=()=>run('live');
   el('Movie').onclick=()=>el('File').click();
-  el('File').onchange=e=>{const file=e.target.files[0];if(file)run('movie',file)};
+  el('File').onchange=e=>{const files=Array.from(e.target.files);if(files.length)run('movie',files)};
   el('Try').onclick=()=>run('demo');
   document.addEventListener('visibilitychange',visibility);
   dialog.showModal();page('Intro');
@@ -164,16 +164,35 @@ export function openWalk($,OrbitControls){
     return files.slice(0,180);
   }
 
-  async function extract(file,signal){
-    url=URL.createObjectURL(file);
-    const meta=waitVideo(video,'loadedmetadata',signal);video.preload='auto';video.src=url;await meta;
-    signal.throwIfAborted();
-    const duration=video.duration,n=frameCount(duration),grab=grabber(video),files=[];
-    for(let i=0;i<n;i++){
+  async function extract(clips,signal,breaks){
+    if(clips.length>4)throw Error('動画を4本以内に絞ってください。');
+    async function open(file){
       signal.throwIfAborted();
-      const seek=waitVideo(video,'seeked',signal);video.currentTime=(i+.5)*duration/n;
-      await seek;signal.throwIfAborted();files.push(await grab());signal.throwIfAborted();
-      progress({stage:'動画を展開',done:i+1,total:n});
+      url=URL.createObjectURL(file);
+      const meta=waitVideo(video,'loadedmetadata',signal);
+      video.preload='auto';video.src=url;await meta;signal.throwIfAborted();
+    }
+    const durations=[],files=[];
+    let aspect;
+    for(const clip of clips){
+      await open(clip);
+      const ratio=video.videoWidth/video.videoHeight;
+      if(aspect&&Math.abs(ratio/aspect-1)>.01)throw Error('動画の縦横比が違います。同じ向きと画面比率の動画を選んでください。');
+      aspect=ratio;durations.push(video.duration);
+      if(clips.length>1)release();
+    }
+    const counts=clipBudget(durations),total=counts.reduce((s,n)=>s+n,0);
+    for(let k=0;k<clips.length;k++){
+      if(clips.length>1)await open(clips[k]);
+      if(k)breaks.push(files.length);
+      const grab=grabber(video),n=counts[k];
+      for(let i=0;i<n;i++){
+        signal.throwIfAborted();
+        const seek=waitVideo(video,'seeked',signal);video.currentTime=(i+.5)*durations[k]/n;
+        await seek;signal.throwIfAborted();files.push(await grab());signal.throwIfAborted();
+        progress({stage:'動画 '+(k+1)+' / '+clips.length+' を展開',done:files.length,total});
+      }
+      release();
     }
     return files;
   }
@@ -186,12 +205,13 @@ export function openWalk($,OrbitControls){
     reset();task=new AbortController();const {signal}=task;
     try{
       page('Busy');progress({stage:'画像を準備しています…'});
-      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal):exampleFrames(signal));
+      const breaks=[];
+      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal,breaks):exampleFrames(signal));
       signal.throwIfAborted();release();
       if(files.length<6)throw Error('撮影位置が足りません。もう少し長く撮影してください。');
       const dim=Math.min(640,Math.floor(Math.sqrt(17500000/files.length)));
       page('Busy');progress({stage:files.length+'枚を端末内で解析中…'});
-      const recon=await solve(files,dim,signal,progress);signal.throwIfAborted();
+      const recon=await solve(files,dim,signal,progress,breaks);signal.throwIfAborted();
       const map=mapScan(recon);
       page('Result');show(map,recon,files,dim,signal,mode==='demo');
     }catch(e){
@@ -203,20 +223,28 @@ export function openWalk($,OrbitControls){
   }
   function show(map,recon,files,dim,signal,demo){
     const {poses,zones,cloud:points}=map;
-    const gaps=poses.slice(1).filter(p=>!p.link).length;
-    status((demo?'見本（合成画像）・ ':'')+poses.length+' / '+files.length+'地点を復元 ・ '+points.length.toLocaleString()+'点');
+    const boundaries=recon.breaks||[];
+    const gaps=poses.slice(1).filter((p,i)=>!p.link&&!boundaries.some(k=>k>poses[i].i&&k<=p.i)).length;
+    const portals=zones.filter(z=>!z.repeat);
+    const rooms=map.rooms.filter(r=>r.neighbours.length);
+    const joined=boundaries.length?(boundaries.length+1)+'本を結合 ・ ':'';
+    const roomText=rooms.length?'部屋候補 '+rooms.length+'室 ・ 出入口候補 '+portals.length+'か所。':'部屋間の接続は判別できませんでした。';
+    status(joined+(demo?'見本（合成画像）・ ':'')+poses.length+' / '+files.length+'地点を復元 ・ '+points.length.toLocaleString()+'点');
     const dirs=new Set(poses.map(p=>sector(p.a*180/Math.PI)));
-    el('Summary').textContent='推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
+    el('Summary').textContent=roomText+' 推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
       (poses.length/files.length<.75||gaps?'未復元の区間があります。出入口の前後を重ねて撮り直してください。':'撮影方向は部屋全体の復元率ではありません。');
-    el('Rooms').textContent=zones.length?'部屋の接続候補 '+zones.length+'か所。青の番号は通過順です。':'部屋間の接続は判別できませんでした。';
+    el('Rooms').textContent=roomText+(boundaries.length?' 動画を切り替えた場所では経路の線を分けています。':'');
     const plan=$('#wkPlan canvas');drawPlan(plan,map);
-    el('Png').onclick=()=>plan.toBlob(b=>download(b,'walk-plan.png'));
+    el('Png').onclick=()=>{drawPlan(plan,map);plan.toBlob(b=>download(b,'walk-plan.png'));drawPlan(plan,map,chosen)};
+    let chosen=null,viewIndex=0;
     function tab(key){
+      el('Spaces').hidden=key==='GS'&&!gs?.trainer;
       for(const [button,section] of [['3D','Cloud'],['2D','Plan'],['GS','Splat']]){
         el(section).hidden=button!==key;el(button).setAttribute('aria-pressed',String(button===key));
       }
       if(key!=='GS'&&gs?.training)el('Train').click();
       if(key==='GS'&&gs?.trainer)gs.view.renderNow();
+      if(key==='3D'&&cloud)cloud.focus(chosen);
     }
     for(const key of ['3D','2D','GS'])el(key).onclick=()=>tab(key);
     tab('3D');
@@ -224,13 +252,32 @@ export function openWalk($,OrbitControls){
     try{
       cloud=drawCloud($('#wkCloud canvas'),map,OrbitControls);
       el('Ply').onclick=()=>cloud.save();
+      const shell=el('Shell');
+      shell.setAttribute('aria-pressed','false');shell.hidden=!map.walls.length;
+      shell.onclick=()=>{
+        const on=shell.getAttribute('aria-pressed')!=='true';
+        shell.setAttribute('aria-pressed',String(on));cloud.shell(on);
+      };
     }catch{tab('2D');el('3D').disabled=true;status('3D表示が使えないため平面図を表示します。')}
-    let viewIndex=0;
-    zones.forEach(({via},i)=>{
+    if(rooms.length)for(const room of [null,...rooms]){
+      const button=document.createElement('button');
+      button.textContent=room?'部屋 '+(rooms.indexOf(room)+1):'全体';
+      button.setAttribute('aria-pressed',String(!room));
+      button.onclick=()=>{
+        chosen=room;viewIndex=room?poses.indexOf(room.focus):0;
+        for(const b of el('Spaces').children)b.setAttribute('aria-pressed',String(b===button));
+        drawPlan(plan,map,room);
+        if(!el('Cloud').hidden)cloud?.focus(room);
+        if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
+      };
+      el('Spaces').append(button);
+    }
+    portals.forEach(({via},i)=>{
       const button=document.createElement('button');
       button.textContent='接続候補 '+(i+1)+' を高画質3Dで確認';
       button.onclick=()=>{
         viewIndex=poses.indexOf(via);tab('GS');
+        for(const b of el('Spaces').children)b.setAttribute('aria-pressed','false');
         if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
       };
       if(navigator.gpu)el('Links').append(button);
@@ -274,8 +321,8 @@ export function openWalk($,OrbitControls){
         const canvas=document.createElement('canvas'),cams=session.trainer.camMeta;
         canvas.width=cams[0].w;canvas.height=cams[0].h;el('Screen').replaceChildren(canvas);
         session.view.attach(canvas);session.view.lookThrough(viewIndex);
-        seek.max=cams.length-1;seek.min=0;seek.value=viewIndex;seek.hidden=false;
-        seek.oninput=()=>moveView(session,poses,+seek.value);
+        el('Spaces').hidden=false;seek.max=cams.length-1;seek.min=0;seek.value=viewIndex;seek.hidden=false;
+        seek.oninput=()=>{moveView(session,poses,+seek.value);for(const b of el('Spaces').children)b.setAttribute('aria-pressed','false')};
         session.on('log',message=>{
           if(gs!==session)return;
           if(message.startsWith('frame loop:')){

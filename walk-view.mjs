@@ -6,7 +6,7 @@ export function download(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones}){
+export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms},chosen=null){
   const g=canvas.getContext('2d'),all=cloud.concat(poses);
   const bounds=k=>all.reduce(([l,h],v)=>[Math.min(l,v[k]),Math.max(h,v[k])],[Infinity,-Infinity]);
   const [x1,x2]=bounds('x'),[z1,z2]=bounds('z'),s=Math.min(900/(x2-x1),670/(z2-z1));
@@ -26,12 +26,18 @@ export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones}){
   }
   for(const p of poses)dot(p,'#d2702f',5);
   dot(poses[0],'#b2501f',17,'始');dot(poses.at(-1),'#b2501f',17,'終');
-  zones.forEach(({via},i)=>dot(via,'#4160ac',19,''+(i+1)));
+  zones.filter(z=>!z.repeat).forEach(({via},i)=>dot(via,'#4160ac',19,''+(i+1)));
+  rooms.filter(r=>r.neighbours.length).forEach((room,i)=>{
+    const p=room.focus,active=room===chosen;
+    g.fillStyle=active?'#d87c2a':'#164f43';
+    g.fillRect(x(p)-45,z(p)-19,90,38);
+    g.textAlign='center';g.fillStyle='white';g.font='bold 22px sans-serif';g.fillText('部屋 '+(i+1),x(p),z(p)+8);
+  });
   g.textAlign='left';g.fillStyle='#284f44';g.font='26px sans-serif';
   g.fillText('緑   境界候補      橙   移動経路      青   部屋の接続候補      上   撮影開始方向',32,824);
 }
 
-export function drawCloud(canvas,{cloud,poses,d},OrbitControls){
+export function drawCloud(canvas,{cloud,poses,d,cell,walls,free},OrbitControls){
   const renderer=new T.WebGLRenderer({canvas,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setClearColor(0x102629);
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.005,50);
@@ -51,15 +57,40 @@ export function drawCloud(canvas,{cloud,poses,d},OrbitControls){
   const segments=path.flatMap((p,i)=>poses[i].link?[path[i-1],p]:[]);
   scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(segments),new T.LineBasicMaterial({color:0xffa156})));
   scene.add(new T.Points(new T.BufferGeometry().setFromPoints(path),new T.PointsMaterial({color:0xffb061,size:5,sizeAttenuation:false})));
-  geo.boundingBox.getCenter(controls.target);
-  cam.position.copy(controls.target).add(new T.Vector3(.23,.88,1.65));controls.update();
+  // A reversible visual aid only: blank or unobserved cells stay blank.
+  // Use the local height range of each wall and never export inferred geometry as measured points.
+  const level=cloud.map(p=>p.y/d).sort((a,b)=>a-b);
+  const low=level[Math.floor(level.length*.07)],high=level[Math.floor(level.length*.95)];
+  const layers=[];
+  function layer(cells,color,opacity,isWall){
+    if(!cells.length)return;
+    const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}),cells.length);
+    cells.forEach((b,i)=>{
+      const bottom=isWall?Math.max(low,b.lo/d):low,top=isWall?Math.min(high,b.hi/d):low+.003;
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(cell/d,Math.max(.001,top-bottom),cell/d).setPosition(b.x/d,(bottom+top)/2,b.z/d));
+    });
+    mesh.visible=false;layers.push(mesh);scene.add(mesh);
+  }
+  layer(free,0x62af92,.24,false);layer(walls,0xc0eadc,.46,true);
+  const center=geo.boundingBox.getCenter(new T.Vector3());
+  const radius=geo.boundingBox.getSize(new T.Vector3()).length()/2;
+  let selected=null,first=true;
+  function focus(room){
+    selected=room;
+    const p=room?.focus;
+    controls.target.copy(p?new T.Vector3(p.x/d,p.y/d,p.z/d):center);
+    const distance=p?Math.max(cell/d*20,.13):radius;
+    const fit=distance/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+    cam.position.copy(controls.target).addScaledVector(new T.Vector3(.22,1.3,1).normalize(),fit);
+    controls.update();paint();
+  }
   const paint=()=>renderer.render(scene,cam),resize=()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    cam.aspect=w/h;cam.updateProjectionMatrix();renderer.setSize(w,h,false);paint();
+    cam.aspect=w/h;cam.updateProjectionMatrix();renderer.setSize(w,h,false);if(first){focus(selected);first=false}else paint();
   };
   const observer=new ResizeObserver(resize);observer.observe(canvas);controls.addEventListener('change',paint);resize();
-  return {save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
-    dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry.dispose();o.material.dispose()});renderer.dispose()}};
+  return {focus,shell(on){layers.forEach(layer=>layer.visible=on);paint()},save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
+    dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry.dispose();o.material.dispose();o.dispose?.()});renderer.dispose()}};
 }
 
 // Interpolate camera centres and rotation, never across an untracked passage.

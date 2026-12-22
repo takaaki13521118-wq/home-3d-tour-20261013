@@ -1,12 +1,13 @@
 import {decodeFrames} from './vendor/splat/src/io/frames.js';
-import {runSfM} from './vendor/splat/src/sfm/sfm.js';
-self.onmessage=async ({data:{files,dim}})=>{
+import {runSfM} from './vendor/splat/src/sfm/sfm.js?v=rooms1';
+import {clipLinks} from './walk-core.mjs?v=rooms1';
+self.onmessage=async ({data:{files,dim,breaks=[]}})=>{
   try{
     const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
     if(frames.length!==files.length){postMessage({error:'動画の画像を展開できませんでした。別のブラウザか、短い動画をお試しください。'});return}
     let trial=0,passes=0;
     const recon=await runSfM(frames,()=>{},(i,x,y)=>frames[i].sampleColor(x,y),{
-      graph:'walk',workers:false,siftFeats:files.length>90?850:1250,
+      graph:breaks.length?'dense':'walk',keepObservations:breaks.length>0,pairRelaxGap:true,workers:false,siftFeats:files.length>90?850:1250,
       onEvent:({stage,done,total,detail})=>{
         if(stage==='focal'){trial=done%total+1;passes=total}
         if(stage==='pass'&&detail?.final)trial=0;
@@ -14,6 +15,16 @@ self.onmessage=async ({data:{files,dim}})=>{
         postMessage({stage,done,total,trial,passes});
       }
     });
+    if(breaks.length){
+      const {edges,missing}=clipLinks(recon,breaks);
+      if(missing.length){
+        postMessage({error:'動画を安全につなげませんでした。出入口の前後で同じ家具やドア枠が数秒ずつ映るように撮影し直してください。別々に1本ずつ解析することもできます。'});
+        return;
+      }
+      recon.edges=edges;
+      for(const p of recon.points)delete p.views;
+    }
+    recon.breaks=breaks;
     postMessage({recon});
   }catch(e){
     console.warn('Walk reconstruction',e.message);

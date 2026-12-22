@@ -178,3 +178,8 @@ body.walkMode #compass{background:#ffffffdf}
 #wkMore{width:100%;margin-top:10px}
 #wkLinks{display:flex;flex-wrap:wrap;gap:6px}
 #wkGuide{font-variant-numeric:tabular-nums}
+
+#wkSpaces{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#wkSpaces:empty{display:none}
+#walkDialog #wkSpaces button{padding:7px 12px;border-radius:22px;font-size:13px}
+#wkShell{margin-bottom:6px}

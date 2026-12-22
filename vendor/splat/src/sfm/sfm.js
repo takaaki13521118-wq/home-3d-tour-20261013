@@ -1848,7 +1848,9 @@ async function runSfMOnce(images, log, sampleColor, opts = {}) {
         r += rgb[0]; g += rgb[1]; b += rgb[2]; c++;
         errs.push(reprojError(poses[o.img].R, poses[o.img].t, tr.X, obsNorm(o)) * K[o.img].f);
       }
-      points.push({ X: tr.X, rgb: [r / c, g / c, b / c], nObs: okObs.length });
+      // House scan: retain verified view indices only when requested for clip registration.
+      points.push({ X: tr.X, rgb: [r / c, g / c, b / c], nObs: okObs.length,
+        ...(opts.keepObservations ? { views: okObs.map(o => o.img) } : {}) });
     }
     if (opts.denseSeed) {
       // Seed-only densification: tracks the strict pass rejected (low
