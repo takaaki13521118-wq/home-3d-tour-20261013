@@ -63,8 +63,13 @@ try {
  assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
  const original=geometry(app.custom.d);
  const walls=app.custom.solids;
- $('#homeButton').click();
- assert.equal($('#homeDialog').open,true,'home button opens the home screen');
+ assert.equal($('#homeDialog').open,true,'starts on the home dashboard');
+ $('#homeScan').click();
+ assert.equal($('#scanDialog').open,true);
+ $('#scanClose').click();
+ assert.equal($('#scanDialog').open,false);
+ assert.equal($('#homeDialog').open,true,'returning from scan keeps the dashboard open');
+ assert.deepEqual(geometry(app.custom.d),original,'scan does not replace the active plan');
  assert.equal(app.planDialogOpen,true,'movement pauses while the home screen is open');
  $('#homePlan').click();
  assert.equal($('#homeDialog').open,false);

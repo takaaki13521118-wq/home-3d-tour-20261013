@@ -1,3 +1,4 @@
+import {setupScan} from './scan.mjs?v=scan1';
 import {batchBoxes,daylight,detailHome,surfaces as M} from './atmosphere.mjs?v=living1';
 import {stage} from './staging.mjs?v=living1';
 import {examplePlan} from './examples.mjs?v=studio1';
@@ -207,6 +208,7 @@ function enterFromPlan(clientX,clientY){const rect=renderer.domElement.getBoundi
 const mobile=()=>matchMedia('(max-width:700px), (max-height:500px) and (orientation:landscape)').matches;
 function setPanelOpen(open){$('#panel').classList.toggle('collapsed',!open);$('#togglePanel').setAttribute('aria-expanded',String(open));$('#togglePanel').textContent=open?'閉じる':'メニュー';}
 const homeDialog=$('#homeDialog');
+setupScan($,OrbitControls);
 $('#homeButton').onclick=()=>{if(homeDialog.open)return;resetInput();setPanelOpen(false);planDialogOpen=true;orbit.enabled=false;homeDialog.showModal();};
 $('#closeHome').onclick=()=>homeDialog.close();
 homeDialog.addEventListener('close',()=>{if(!$('#planDialog').open&&!$('#mapDialog').open&&!$('#spaceDialog').open){planDialogOpen=false;orbit.enabled=mode!=='inside';}});
@@ -393,5 +395,8 @@ if(!custom){
  dusk=launch.get('time')==='dusk';
  if(launch.get('view')==='kitchen')$('#tour').click();
  if(launch.get('view')==='garden')$('#facade').click();
- if(!launch.has('view')&&!location.hash)$('#homeButton').click();
+ if(!location.hash&&(!launch.has('view')||launch.get('view')==='scan')){
+   $('#homeButton').click();
+   if(launch.get('view')==='scan')$('#homeScan').click();
+ }
 }

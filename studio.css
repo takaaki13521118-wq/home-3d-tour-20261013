@@ -105,3 +105,36 @@ body.walkMode #levelView:before{content:"◎";font-size:20px}
 body.walkMode #turnAround,body.walkMode #levelView{color:#153f37}
 body.walkMode #compass{background:#ffffffdf}
 @media(max-width:370px){#lighting button{padding:8px 10px}body>header h1{font-size:17px}}
+#homeScan .homeCardIcon{background:#d9efed;color:#206c70}
+#homeDialog #homeScan{border-color:#88b8b4}
+#scanDialog{background:#fff;color:#21483b;border:none;width:min(96vw,640px);max-width:100%;max-height:94vh;max-height:94dvh;border-radius:22px;padding:0;overflow:auto;overscroll-behavior:contain}
+#scanDialog::backdrop{background:#0e302b99}
+#scanDialog [hidden]{display:none!important}
+.scanHead,.scanToolbar,#scanBusy,#scanPair{display:flex;align-items:center;gap:9px}
+.scanHead{position:sticky;top:0;background:white;z-index:1;justify-content:space-between;padding:14px 20px;border-bottom:1px solid #e0eae3}
+.scanHead h2{margin:0;font-size:20px}
+.scanBody{padding:16px 20px 20px}
+.scanBody p{margin:12px 0;font-size:13px;color:#4e695e;line-height:1.7}
+.scanGuide{border-radius:16px;background:#eff7f3;text-align:center;padding:14px}
+.scanGuide svg{width:min(100%,330px);display:block;margin:0 auto 9px}
+.scanGuide p{margin:7px 0 0;text-align:left}
+.scanButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0 0}
+#scanDialog button{min-height:44px;font-size:14px;font-weight:650;color:#235342;border-color:#c1d6cb;border-radius:12px;padding:9px}
+#scanDialog .scanPrimary,#scanDepth[aria-pressed=true]{background:#205941;color:white;border-color:#205941}
+#scanDemo,#scanResume{background:#eaf4ee;width:100%}
+#scanBusy{justify-content:space-between}
+#scanBusy progress{min-width:0;flex:1;accent-color:#22604c}
+#scanStatus:empty{display:none}
+#scanStatus{padding:11px;border-radius:10px;background:#fff4dd;color:#84461c;font-weight:600}
+#scanStage{height:clamp(215px,42dvh,425px);overflow:hidden;border-radius:15px;background:#102426}
+#scanCanvas{width:100%;height:100%;touch-action:none}
+.scanToolbar{margin-top:8px}
+.scanToolbar button{flex:1}
+#scanPair canvas{width:calc(50% - 5px);max-height:100px;object-fit:contain;border-radius:8px;background:#eaf1ec;touch-action:pan-y}
+@media(max-width:500px){
+ .scanBody,.scanHead{padding:12px}
+ #scanDialog{border-radius:16px}
+ .scanGuide strong{font-size:14px}
+ .scanHead h2{font-size:17px}
+ #scanDialog button{font-size:13px}
+}
