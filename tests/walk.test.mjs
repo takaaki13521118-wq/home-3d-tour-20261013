@@ -32,3 +32,18 @@ assert.equal(map.poses[2].link,false);
 assert.equal(map.poses[3].link,true);
 assert.throws(()=>mapScan({cams,points:[]}));
 console.log('PASS: capture budget, sensor, texture warnings, relative map, door bottleneck and gaps');
+
+// Exercise the last batch without a GPU, including the library's holdout lookup.
+import {trainingOptions} from '../walk-core.mjs';
+const session=createSession({...trainingOptions,maxIters:5});
+session.holdout=session.opts.holdout;
+session.trainer={iter:5,n:100,camMeta:[{w:200}],readLoss:async()=>1,
+  evalCamPsnr:async()=>assert.fail('validation view must be disabled'),
+  device:{queue:{onSubmittedWorkDone:()=>{}}}};
+session.training=true;
+session._frameCount=0;
+let complete=false;
+session.on('event',e=>complete=e.kind==='train-complete');
+await session._frameLoop();
+assert.equal(complete,true);
+assert.equal(session.training,false);

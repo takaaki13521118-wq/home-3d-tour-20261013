@@ -1,4 +1,4 @@
-import {frameCount,heading,sector,inspect,mapScan} from './walk-core.mjs?v=walk2';
+import {frameCount,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=walk3';
 import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=walk2';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
@@ -254,7 +254,7 @@ export function openWalk($,OrbitControls){
     };
     train.onclick=async()=>{
       if(gs){
-        if(gs.trainer.iter>=goal){gs.pause();complete();return}
+        if(gs.trainer.iter>=goal){info.textContent='学習結果を確認しています…';return}
         if(gs.training){gs.pause();train.textContent='再開する';save.hidden=false;info.textContent='一時停止中 ・ '+gs.trainer.iter+' / '+goal}
         else{gs.start();train.textContent='一時停止';save.hidden=true;info.textContent='学習を再開しました。'}
         return;
@@ -268,8 +268,7 @@ export function openWalk($,OrbitControls){
         const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
         signal.throwIfAborted();
         if(frames.length!==files.length)throw Error('frame mismatch');
-        session=createSession({lowMem:true,fenceRing:2,gpuChunkMs:120,maxIters:goal,maxViewW:640,maxViewH:640,initTarget:16000,holdout:false,maskTraining:false,
-          trainer:{maxSplats:64000,entriesCap:1600000,shDeg:1}});
+        session=createSession({...trainingOptions,maxIters:goal});
         session.useFrames(frames);session.useReconstruction(structuredClone(recon));undistortFrames(frames,session.recon);
         await session.seed();signal.throwIfAborted();
         const canvas=document.createElement('canvas'),cams=session.trainer.camMeta;
@@ -279,9 +278,10 @@ export function openWalk($,OrbitControls){
         seek.oninput=()=>moveView(session,poses,+seek.value);
         session.on('log',message=>{
           if(gs!==session)return;
-          if(message.startsWith('training complete'))complete();
           if(message.startsWith('frame loop:')){
-            session.pause();train.textContent='再開する';save.hidden=false;
+            console.warn(message);
+            if(session.trainer?.iter>=goal){train.hidden=true;save.hidden=false;info.textContent='学習後の確認でエラーが発生しました。現在の状態を保存できます。';return}
+            session.pause();train.hidden=false;more.hidden=true;train.textContent='再開する';save.hidden=false;
             info.textContent='GPU処理を一時停止しました。再開するか、現在の状態を保存できます。';
           }
         });

@@ -129,3 +129,7 @@ export function detectPassages(poses,walls,cell){
   }
   return zones;
 }
+
+// No held-out camera. Splat.js treats every non-negative value as a view index.
+export const trainingOptions={lowMem:true,fenceRing:2,gpuChunkMs:120,maxViewW:640,maxViewH:640,
+  initTarget:16000,holdout:-1,maskTraining:false,trainer:{maxSplats:64000,entriesCap:1600000,shDeg:1}};
