@@ -187,3 +187,7 @@ body.walkMode #compass{background:#ffffffdf}
 #wkLevels{display:flex;gap:5px;margin-bottom:8px}
 #walkDialog #wkLevels button{flex:1;padding:6px 2px}
 #walkDialog #wkLevels button[data-level="stairs"][aria-pressed=true]{background:#743f85;border-color:#743f85}
+#walkDialog #wkFoldDemo{margin-top:9px;width:100%}
+#wkPlayback{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#walkDialog #wkPlay{background:#194f41;color:white}
+#wkPosition{font-size:12px;font-variant-numeric:tabular-nums}

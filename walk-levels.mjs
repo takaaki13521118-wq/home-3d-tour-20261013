@@ -76,13 +76,71 @@ function support(path,cloud,rise){
   return {drop:median*rise,points:hits.flat().map(v=>v.p)};
 }
 
+// Estimate a plane through the middle of the observed surface. A smooth
+// incline without repeated edges is insufficient evidence for stair treads.
+// Test both height and horizontal progress: the camera may see mostly
+// horizontal treads when going down, mostly vertical risers when going up.
+function smoothIncline({points,drop},path,rise){
+  const base=path[0].y-drop;
+  const band=points.filter(p=>p.y>base+.1*rise&&p.y<base+.9*rise);
+  if(band.length<36)return false;
+  const stride=Math.ceil(band.length/1000);
+  const sample=band.filter((_,i)=>i%stride===0);
+  const mean=f=>sample.reduce((n,p)=>n+f(p),0)/sample.length;
+  const x=mean(p=>p.x),y=mean(p=>p.y),z=mean(p=>p.z);
+  const xx=mean(p=>(p.x-x)**2),zz=mean(p=>(p.z-z)**2),xz=mean(p=>(p.x-x)*(p.z-z));
+  const xy=mean(p=>(p.x-x)*(p.y-y)),zy=mean(p=>(p.z-z)*(p.y-y));
+  const det=xx*zz-xz*xz;
+  if(det<=1e-6*xx*zz)return false;
+  const a=(xy*zz-zy*xz)/det,b=(zy*xx-xy*xz)/det;
+  const height=p=>((p.x-x)*a+(p.z-z)*b)/rise;
+  const deviation=quant(sample.map(p=>Math.abs((p.y-y)/rise-height(p))),.65);
+  if(deviation>.016)return false;
+  if(deviation<.001)return true;
+  const limit=Math.max(.21,2.1/Math.sqrt(sample.length));
+  for(const coord of [height,p=>(p.y-y)/rise]){
+    const values=sample.map(coord);
+    for(let count=7;count<=28;count+=.25){
+      let c=0,s=0;
+      for(const v of values){
+        const phase=2*Math.PI*count*v;
+        c+=Math.cos(phase);s+=Math.sin(phase);
+      }
+      if(Math.hypot(c,s)>limit*values.length)return false;
+    }
+  }
+  return true;
+}
+
+// Compare approach and exit in the horizontal plane, with the path always
+// ordered low to high. A mid-flight flat run locates a possible landing.
+function turning(path,rise){
+  const at=t=>path.find(p=>p.y>=path[0].y+t*rise)||path.at(-1);
+  const a=at(.06),b=at(.36),c=at(.64),d=at(.94);
+  const ab=horizontal(a,b),cd=horizontal(c,d);
+  if(Math.min(ab,cd)<rise*.18)return {};
+  const cos=((b.x-a.x)*(d.x-c.x)+(b.z-a.z)*(d.z-c.z))/(ab*cd);
+  if(cos>.48)return {};
+  let landing,best=.22*rise;
+  for(let i=1;i<path.length-3;i++){
+    const p=path[i],h=(p.y-path[0].y)/rise;
+    if(h<.28||h>.72)continue;
+    let len=0;
+    for(let j=i+1;j<path.length-1&&Math.abs(path[j].y-p.y)<.052*rise;j++){
+      len+=horizontal(path[j-1],path[j]);
+      if(j-i>=3&&len>best){best=len;landing=path[Math.floor((i+j)/2)]}
+    }
+  }
+  return {turn:cos<-.72?'折り返し':'曲がり',landing};
+}
+
 export function detectLevels(input,data){
   if(input.length<13||data.length<80)return null;
   let poses=input,cloud=data,fit=profile(poses,cloud);
   // Looking down a flight can almost cancel the measured descent. Estimate
   // pitch from the two end approaches, but never across a recording break.
   const last=poses.length-1,n=Math.max(3,Math.floor(last*.18));
-  if(!fit?.flights.length&&poses.slice(1).some(p=>!p.link))return fit?{uncertain:true}:null;
+  if(!fit?.flights.length&&poses.slice(1).some(p=>!p.link))return fit?{uncertain:true,reason:'gap'}:null;
   const anchors=fit?.flights[0]??[{start:0,end:n},{start:last-n,end:last}];
   const rotate=tilt(poses,anchors,fit?.rise??horizontal(poses[0],poses[last])*.2);
   if(rotate){
@@ -92,7 +150,7 @@ export function detectLevels(input,data){
   }
   if(!fit?.flights.length)return null;
   const {low,high,rise,flights}=fit,stairs=[];
-  let uncertain=false;
+  let reason='';
   for(const [a,b] of flights){
     let start=a.end,end=b.start;
     while(start>a.start&&Math.abs(poses[start].y-(a.floor?high:low))>.045*rise)start--;
@@ -106,11 +164,14 @@ export function detectLevels(input,data){
       length+=horizontal(path[j-1],path[j]);
     }
     if(length<.79*rise||length>3.65*rise||backtrack>.19*rise||jump>.32*rise)continue;
-    uncertain=true;
+    reason='support';
     const evidence=support(path,cloud,rise);
-    if(evidence)stairs.push({path,start,end,ascending:a.floor===0,...evidence});
+    if(!evidence)continue;
+    const bend=turning(path,rise);
+    if(smoothIncline(evidence,path,rise)){reason='slope';continue}
+    stairs.push({path,start,end,ascending:a.floor===0,...bend,...evidence});
   }
-  if(!stairs.length)return uncertain?{uncertain:true}:null;
+  if(!stairs.length)return {uncertain:true,reason:reason||'tracking'};
   const divide=(low+high)/2;
   const layers=[[],[]],indices=[[],[]];
   const onStairs=new Set(stairs.flatMap(s=>s.points));

@@ -1,5 +1,5 @@
-import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=levels2';
-import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=levels2';
+import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=turn1';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=turn1';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -52,7 +52,7 @@ export async function exampleFrames(signal){
 
 function solve(files,dim,signal,progress,breaks){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=levels2',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=turn1',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -85,7 +85,7 @@ export function openWalk($,OrbitControls){
   }
   function reset(msg=''){
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;
-    for(const id of ['Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    for(const id of ['Play','Rewind','Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
     el('Screen').replaceChildren();el('Links').replaceChildren();el('Spaces').replaceChildren();el('Levels').replaceChildren();el('File').value='';page('Intro');status(msg);
     if(msg)el('Status').scrollIntoView({block:'nearest'});
   }
@@ -103,6 +103,7 @@ export function openWalk($,OrbitControls){
   el('File').onchange=e=>{const files=Array.from(e.target.files);if(files.length)run('movie',files)};
   el('Try').onclick=()=>run('demo');
   el('StairDemo').onclick=()=>run('stairs');
+  el('FoldDemo').onclick=()=>run('fold');
   document.addEventListener('visibilitychange',visibility);
   dialog.showModal();page('Intro');
 
@@ -203,10 +204,13 @@ export function openWalk($,OrbitControls){
     if(total){bar.max=total;bar.value=done}else bar.removeAttribute('value');
     status((trial?'レンズ候補 '+trial+'/'+passes+' ・ ':'')+(stages[stage]||stage)+(total?'　'+done+' / '+total:''));
   }
-  async function stairDemo(signal){
-    const {renderStairs}=await import('./walk-example.mjs?v=levels2');
+  async function stairDemo(signal,fold){
+    const {renderStairs}=await import('./walk-example.mjs?v=turn1');
     const files=[],g=surface(384,248),pixels=g.createImageData(384,248);
-    for(const {frame} of renderStairs({rooms:true,count:85,pitch:.04})){
+    const count=fold?89:85;
+    const frames=fold?(await import('./walk-turn.mjs?v=turn1')).renderTurn({count}):renderStairs({rooms:true,count,pitch:.04});
+    signal.throwIfAborted();
+    for(const {frame} of frames){
       signal.throwIfAborted();
       for(let i=0;i<frame.gray.length;i++){
         const k=i*4;
@@ -214,7 +218,7 @@ export function openWalk($,OrbitControls){
       }
       g.putImageData(pixels,0,0);
       files.push(await jpeg(g.canvas));signal.throwIfAborted();
-      progress({stage:'2階建ての見本を準備',done:files.length,total:85});
+      progress({stage:'2階建ての見本を準備',done:files.length,total:count});
     }
     return files;
   }
@@ -223,14 +227,14 @@ export function openWalk($,OrbitControls){
     try{
       page('Busy');progress({stage:'画像を準備しています…'});
       const breaks=[];
-      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal,breaks):mode==='stairs'?stairDemo(signal):exampleFrames(signal));
+      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal,breaks):['stairs','fold'].includes(mode)?stairDemo(signal,mode==='fold'):exampleFrames(signal));
       signal.throwIfAborted();release();
       if(files.length<6)throw Error('撮影位置が足りません。もう少し長く撮影してください。');
       const dim=Math.min(640,Math.floor(Math.sqrt(17500000/files.length)));
       page('Busy');progress({stage:files.length+'枚を端末内で解析中…'});
       const recon=await solve(files,dim,signal,progress,breaks);signal.throwIfAborted();
       const map=mapScan(recon);
-      page('Result');show(map,recon,files,dim,signal,mode==='demo'||mode==='stairs');
+      page('Result');show(map,recon,files,dim,signal,['demo','stairs','fold'].includes(mode));
     }catch(e){
       if(signal.aborted)return;
       console.warn('Walk scan',e.message);
@@ -261,8 +265,36 @@ export function openWalk($,OrbitControls){
     };
     tabs.hidden=!multi;
     connection.hidden=!multi&&!map.uncertain;
-    connection.textContent=multi?'階段候補　'+map.stairs.map(s=>s.rooms.map(caption).join(' ↔ ')+(s.ascending?'（上り）':'（下り）')).join('、'):
-      '高低差がありますが、階段を確認できません。上下の床と段が続けて映る動画でお試しください。';
+    const messages={
+      slope:'斜面の可能性があります。段の繰り返しを確認できず、階の接続と平面図を保留しました。',
+      gap:'高低差の途中で撮影経路が途切れています。上下の床と階段を1本の動画に収めてください。',
+      tracking:'高さの変化が不安定です。上下の平らな床を長めに映し、カメラの高さを保ってください。',
+      support:'足元の点が足りず、階段の判定を保留しました。上下の床と段の端が続けて見える動画を使ってください。'
+    };
+    connection.textContent=multi?map.stairs.map(s=>{
+      const label=(s.turn||'')+'階段候補'+(s.landing?'・踊り場あり':'');
+      const names=s.rooms.map(caption);
+      return label+'　'+(s.ascending?names:names.reverse()).join(' → ')+(s.ascending?'（上り）':'（下り）');
+    }).join('、'):messages[map.reason]||messages.support;
+    if(map.uncertain)el('Summary').textContent='階の区別が難しいため、平面図と部屋の推定を保留しています。3D点群の確認・保存はできます。';
+    const landing=map.stairs?.find(s=>s.landing)?.landing;
+    const play=el('Play'),rewind=el('Rewind'),playback=el('Playback'),position=el('Position');
+    playback.hidden=true;position.textContent='';
+    let frameId=null;
+    function stop(){
+      if(frameId!==null)cancelAnimationFrame(frameId);
+      frameId=null;play.textContent='経路を再生';
+    }
+    signal.addEventListener('abort',stop,{once:true});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},{signal});
+    function describe(i){
+      const p=poses[Math.round(i)],on=map.stairs?.find(s=>i>=s.start&&i<=s.end);
+      const l=levels.find(l=>l.level&&l.poses.some(v=>v.i===p.i));
+      const where=on?(on.landing&&Math.abs(poses.indexOf(on.landing)-i)<1.5?'踊り場':'階段'):l?l.level+'階':'';
+      const label=where+'　'+(Math.round(i)+1)+' / '+poses.length;
+      if(position.textContent!==label)position.textContent=label;
+      return on?'stairs':l?.level;
+    }
     el('Legend').textContent=multi?'紫は階段候補、橙は各階の撮影経路です。低い方を1階としています。段数・実寸は未確定です。ドラッグで回転、ピンチで拡大。':'ドラッグで回転、ピンチで拡大。オレンジの線は撮影経路です。';
     el('Ply').textContent=multi?'全体の点群を保存（PLY）':'点群を保存（PLY）';
     const redraw=()=>drawPlan(plan,floor,chosen,map);
@@ -271,10 +303,10 @@ export function openWalk($,OrbitControls){
       drawPlan(plan,floor,null,map);plan.toBlob(b=>download(b,name));redraw();
     };
     function follow(p){
-      viewIndex=indexOf(p);
+      stop();viewIndex=indexOf(p);describe(viewIndex);
       if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
     }
-    function pick(key){
+    function pick(key,keepView=false){
       active=key;chosen=null;el('Shell').disabled=key==='stairs';
       if(typeof key==='number')floor=levels[key-1];
       for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.level===String(key)));
@@ -282,6 +314,12 @@ export function openWalk($,OrbitControls){
       el('Rooms').textContent=(multi?floor.level+'階 ・ '+(roomList.length?'部屋候補 '+roomList.length+'室。':'部屋の境界は未確認です。')+' 紫の破線は階段候補です。':roomText)+(boundaries.length?' 動画の境目では経路を分けています。':'');
       el('Png').textContent=(multi?floor.level+'階の':'')+'平面図を保存（PNG）';
       el('Spaces').replaceChildren();el('Links').replaceChildren();
+      if(key==='stairs'&&landing){
+        const b=document.createElement('button');
+        b.textContent='踊り場へ';
+        b.onclick=()=>{chosen={focus:landing};follow(landing);cloud?.focus(chosen)};
+        el('Spaces').append(b);
+      }
       if(roomList.length&&(!multi||typeof key==='number'))for(const room of [null,...roomList]){
         const button=document.createElement('button');
         button.textContent=room?'部屋 '+(roomList.indexOf(room)+1):multi?'階全体':'全体';
@@ -304,7 +342,7 @@ export function openWalk($,OrbitControls){
         if(navigator.gpu)el('Links').append(button);
       });
       redraw();cloud?.select(key);cloud?.focus(null);
-      if(multi){
+      if(multi&&!keepView){
         const flight=map.stairs[0].path;
         follow(key==='stairs'?flight[Math.floor(flight.length/2)]:key==='all'?poses[0]:floor.poses[Math.floor(floor.poses.length/2)]);
       }
@@ -316,6 +354,7 @@ export function openWalk($,OrbitControls){
       tabs.append(b);
     }
     function tab(key){
+      stop();
       el('Spaces').hidden=key==='GS'&&!gs?.trainer;
       for(const [button,section] of [['3D','Cloud'],['2D','Plan'],['GS','Splat']]){
         el(section).hidden=button!==key;el(button).setAttribute('aria-pressed',String(button===key));
@@ -350,13 +389,13 @@ export function openWalk($,OrbitControls){
     let goal=3600;
     function complete(){
       if(!gs?.trainer)return;
-      train.hidden=true;more.hidden=save.hidden=false;
+      train.hidden=true;playback.hidden=false;describe(+seek.value);more.hidden=save.hidden=false;
       info.textContent='学習完了 ・ '+gs.trainer.n.toLocaleString()+'点。スライダーで撮影位置の間も見られます。';
       gs.view.renderNow();
     }
     more.onclick=()=>{
       if(!gs?.trainer||gs.training||gs.trainer.iter<goal)return;
-      goal=gs.continueFor(2000);train.textContent='一時停止';train.hidden=false;more.hidden=save.hidden=true;
+      stop();playback.hidden=true;goal=gs.continueFor(2000);train.textContent='一時停止';train.hidden=false;more.hidden=save.hidden=true;
       info.textContent='追加学習中…';
     };
     train.onclick=async()=>{
@@ -380,9 +419,35 @@ export function openWalk($,OrbitControls){
         await session.seed();signal.throwIfAborted();
         const canvas=document.createElement('canvas'),cams=session.trainer.camMeta;
         canvas.width=cams[0].w;canvas.height=cams[0].h;el('Screen').replaceChildren(canvas);
-        session.view.attach(canvas);session.view.lookThrough(viewIndex);
+        session.view.attach(canvas);moveView(session,poses,viewIndex);
         el('Spaces').hidden=false;seek.max=cams.length-1;seek.min=0;seek.value=viewIndex;seek.hidden=false;
-        seek.oninput=()=>{moveView(session,poses,+seek.value);for(const b of el('Spaces').children)b.setAttribute('aria-pressed','false')};
+        const seekTo=i=>{
+          viewIndex=i;seek.value=i;moveView(session,poses,i);
+          const key=describe(i);
+          if(key&&key!==active)pick(key,true);
+          if(chosen){chosen=null;redraw()}
+          for(const b of el('Spaces').children)if(b.getAttribute('aria-pressed')==='true')b.setAttribute('aria-pressed','false');
+        };
+        seek.oninput=()=>{stop();seekTo(+seek.value)};
+        rewind.onclick=()=>{stop();seekTo(0)};
+        play.onclick=()=>{
+          if(frameId!==null){stop();return}
+          if(gs!==session||session.training)return;
+          const span=replaySpan(poses,+seek.value);
+          const explain=()=>{position.textContent='経路が途切れました。スライダーで次の地点を選んでください。'};
+          if(!span){explain();return}
+          let previous=performance.now(),cursor=span.start;
+          play.textContent='再生を止める';
+          const tick=now=>{
+            if(signal.aborted||gs!==session||document.hidden||el('Splat').hidden){stop();return}
+            cursor=Math.min(span.end,cursor+Math.min(100,Math.max(0,now-previous))*.0025);
+            previous=now;seekTo(cursor);
+            if(cursor>=span.end){
+              stop();if(span.end<poses.length-1)explain();
+            }else frameId=requestAnimationFrame(tick);
+          };
+          frameId=requestAnimationFrame(tick);
+        };
         session.on('log',message=>{
           if(gs!==session)return;
           if(message.startsWith('frame loop:')){
@@ -399,7 +464,7 @@ export function openWalk($,OrbitControls){
           if(gs!==session)return;
           if(kind==='train-complete'&&!session.training)complete();
           if(kind==='device-lost'){
-            gs=null;session.dispose();seek.hidden=save.hidden=more.hidden=true;train.hidden=false;el('Screen').replaceChildren();
+            stop();playback.hidden=true;gs=null;session.dispose();seek.hidden=save.hidden=more.hidden=true;train.hidden=false;el('Screen').replaceChildren();
             train.textContent='もう一度試す';info.textContent='GPUの処理が停止しました。点群と平面図は引き続き使えます。';
           }
         });

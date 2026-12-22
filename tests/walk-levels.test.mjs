@@ -7,8 +7,11 @@ import {runSfM} from '../vendor/splat/src/sfm/sfm.js';
 // Unit tests in arbitrary scale, including an upper floor above the same footprint.
 const route=Array.from({length:41},(_,i)=>({i,link:i>0,x:0,y:Math.max(0,Math.min(3,(i-10)*.15)),z:i*.24}));
 const samples=route.flatMap(p=>Array.from({length:18},(_,k)=>({
-  x:(k%6-2)*.1,y:p.y-1.45+(k>=12?2.3:0),z:p.z+Math.floor(k/6)*.01
+  x:(k%6-2)*.1,y:p.y-1.45+(k>=12?2.3:0),z:p.z+Math.floor(k/6)*.09
 })));
+// Smooth ramp with the very same camera path and discrete travel samples.
+const smooth=samples.map((p,i)=>({...p,y:Math.min(3,Math.max(0,(p.z-2.4)*.625))+(i%18>=12?.85:-1.45)}));
+assert.equal(detectLevels(route,smooth)?.reason,'slope');
 const split=detectLevels(route,samples);
 assert.equal(split.stairs.length,1);
 assert.equal(split.stairs[0].path[0].i,10);

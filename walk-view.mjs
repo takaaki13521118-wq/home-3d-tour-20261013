@@ -25,11 +25,15 @@ export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms,level},
     if(label){g.fillStyle='white';g.textAlign='center';g.font='bold 21px sans-serif';g.fillText(label,x(p),z(p)+7)}
   }
   for(const p of poses)dot(p,'#d2702f',5);
-  for(const {path} of building?.stairs||[]){
+  for(const {path,landing} of building?.stairs||[]){
     g.beginPath();
     path.forEach((p,i)=>i?g.lineTo(x(p),z(p)):g.moveTo(x(p),z(p)));
     g.strokeStyle='#834492';g.lineWidth=8;g.setLineDash([13,7]);g.stroke();g.setLineDash([]);
-    dot(path[Math.floor(path.length/2)],'#723881',26,level===1?'上り':'下り');
+    dot(landing||path[Math.floor(path.length/2)],'#723881',26,level===1?'上り':'下り');
+    if(landing){
+      g.textAlign='center';g.font='bold 23px sans-serif';g.fillStyle='#723881';
+      g.fillText('踊り場',x(landing),z(landing)+(z(landing)>675?-36:49));
+    }
   }
   dot(poses[0],'#b2501f',17,'始');dot(poses.at(-1),'#b2501f',17,'終');
   zones.filter(z=>!z.repeat).forEach(({via},i)=>dot(via,'#4160ac',19,''+(i+1)));

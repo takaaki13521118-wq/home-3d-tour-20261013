@@ -1,4 +1,4 @@
-import {detectLevels} from './walk-levels.mjs?v=levels2';
+import {detectLevels} from './walk-levels.mjs?v=turn1';
 // Relative coordinates only. SfM cameras use x right, y down, z forward.
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -59,15 +59,19 @@ export function mapScan({cams,points,breaks=[]}){
   const step=q(lengths,.5);
   poses.forEach((p,i)=>{p.link=!!i&&!breaks.some(k=>k>poses[i-1].i&&k<=p.i)&&p.i-poses[i-1].i<=2&&lengths[i-1]<Math.min(d*.46,Math.max(step*5,d*.04))});
   const split=detectLevels(poses,cloud);
-  if(!split?.stairs)return projectFloor(poses,cloud,cams,d,!!split?.uncertain);
+  if(!split?.stairs){
+    const floor=projectFloor(poses,cloud,cams,d,!!split?.uncertain);
+    if(split?.reason)floor.reason=split.reason;
+    return floor;
+  }
   const levels=split.indices.map((ids,k)=>{
     const local=ids.map((n,j)=>({...split.poses[n],link:split.poses[n].link&&ids[j-1]===n-1}));
     const layer=projectFloor(local,split.layers[k],ids.map(n=>cams[n]),d,false,split.rise);
     layer.level=k+1;
     return layer;
   });
-  const stairs=split.stairs.map(({path,start,end,ascending,drop,points})=>({
-    path,start,end,ascending,drop,points,
+  const stairs=split.stairs.map(({path,start,end,ascending,turn,landing,drop,points})=>({
+    path,start,end,ascending,turn,landing,drop,points,
     rooms:levels.map((l,i)=>l.poses.find(p=>p.i===path.at(i?-1:0).i)?.room)
   }));
   return {poses:split.poses,cloud:split.cloud,levels,stairs,d,rise:split.rise,
@@ -171,6 +175,17 @@ export function detectPassages(poses,walls,cell,rise=0){
       }
       const [l,r]=bins.map(side=>Math.min(...side));
       if(rise&&(l+r)*cell>.52*rise)continue;
+      if(rise){
+        // Long parallel returns at the same width on both sides normally
+        // indicate the sides of a corridor continuing through this slice.
+        const alongSides=[new Set(),new Set()];
+        for(const w of nearby){
+          const u=along(w),v=((w.x-p.x)*dz-(w.z-p.z)*dx)/cell;
+          if(Math.abs(u)>2&&Math.abs(u)<9&&Math.abs(Math.abs(v)-(v>0?r:l))<2.6)
+            alongSides[+(v>0)].add(Math.round(u));
+        }
+        if(alongSides.every(set=>set.size>=6))continue;
+      }
       if(l+r>11||!sparse&&bins.some(side=>side.size<3))continue;
       // A continuous narrow corridor is not a succession of doors.
       const clear=w=>nearby.every(t=>dist(w,t)>cell*Math.max(2,Math.min(4,(l+r)*.48)));
@@ -304,4 +319,15 @@ export function prunePoseSpikes(recon,breaks=[]){
     });
     recon.rejected=removed.size;
   }
+}
+
+// A replay covers exactly one tracked run. Restarting at its end is an
+// explicit action, so the viewer never flies across a missing passage.
+export function replaySpan(poses,cursor){
+  const last=poses.length-1;
+  if(last<1)return null;
+  const start=cursor>=last?0:Math.max(0,cursor);
+  let end=Math.floor(start);
+  while(end<last&&poses[end+1].link)end++;
+  return end>start?{start,end}:null;
 }
