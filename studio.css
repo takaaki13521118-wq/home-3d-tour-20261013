@@ -161,10 +161,10 @@ body.walkMode #compass{background:#ffffffdf}
 #wkStage{position:relative;margin:auto;max-width:100%;overflow:hidden;border-radius:12px}
 #wkVideo{width:100%;display:block}
 #wkTiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr)}
-#wkTiles i{border:1px solid #fff4;background:#f3953629;box-shadow:inset 0 -3px #f1a33c}
+#wkTiles i{border:1px solid #fff4;background:#e9213c30;box-shadow:inset 0 -3px #ff4559}
 #wkTiles .ok{background:#0e9d6422;box-shadow:inset 0 -3px #56d4a7}
 #wkSectors{display:flex;gap:3px;margin:13px 0 0}
-#wkSectors i{background:#dce4df;border-radius:3px;height:9px;flex:1}
+#wkSectors i{background:#e1384c;border-radius:3px;height:9px;flex:1}
 #wkSectors .ok{background:#148466}
 #wkSectors .here{outline:2px solid #bc7430}
 #wkHint{font-size:14px;display:block;line-height:1.6}
@@ -191,3 +191,18 @@ body.walkMode #compass{background:#ffffffdf}
 #wkPlayback{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #walkDialog #wkPlay{background:#194f41;color:white}
 #wkPosition{font-size:12px;font-variant-numeric:tabular-nums}
+#walkDialog .wkPanel{border:1px solid #d7e4dd;border-radius:14px;background:#f7faf7;padding:14px;margin:12px 0}
+#walkDialog .wkPanel p,#walkDialog #wkGapNote{font-size:13px;line-height:1.65;margin:7px 0}
+#walkDialog .wkPanel summary{font-size:15px}
+#walkDialog #wkHeight{display:block;width:100%;margin-top:6px;border:1px solid #adbfba;background:white;color:#183d34;border-radius:9px;padding:9px;font-size:16px;min-height:44px}
+#wkMeasure label{display:block;margin-top:12px}
+#wkSizes,#wkDetection,#wkSaved{font-weight:650;white-space:pre-line}
+#wkSave,#wkPause,#wkRed,#wkFilm,#wkPreview{width:100%;margin-top:10px;border-radius:10px}
+#walkDialog #wkRed[aria-pressed=true]{background:#fff0f1;color:#a62537;border-color:#d44c61}
+#wkObjects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#wkObjects figure{margin:0;font-size:12px}
+#wkObjects figcaption{margin-top:6px}
+#wkDrafts>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+#wkDrafts span{flex:1 1 125px}
+#wkDrafts:empty,#walkDialog p:empty{display:none}
+#wkDownload{display:block;padding:12px;text-align:center;color:#126249}

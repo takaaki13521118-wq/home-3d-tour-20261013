@@ -1,3 +1,4 @@
+import {panels} from './walk-surfaces.mjs?v=plus1';
 import * as T from 'three';
 import {encodeCloud} from './scan-core.mjs?v=scan1';
 
@@ -6,7 +7,7 @@ export function download(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms,level},chosen=null,building=null){
+export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms,level,surface},chosen=null,building=null,showGaps=false){
   const g=canvas.getContext('2d'),all=building?.levels?building.cloud.concat(building.poses):cloud.concat(poses);
   const bounds=k=>all.reduce(([l,h],v)=>[Math.min(l,v[k]),Math.max(h,v[k])],[Infinity,-Infinity]);
   const [x1,x2]=bounds('x'),[z1,z2]=bounds('z'),s=Math.min(900/(x2-x1),670/(z2-z1));
@@ -16,6 +17,12 @@ export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms,level},
   for(const [items,color,size] of [[free,'#d5eade',s*cell+1],[cloud,'#98afa4',3],[walls,'#215447',Math.max(4,s*cell*1.2)]]){
     g.fillStyle=color;
     for(const p of items)g.fillRect(x(p)-size/2,z(p)-size/2,size,size);
+  }
+  if(showGaps&&surface){
+    const size=Math.max(5,s*cell);
+    g.fillStyle='#dc3246c9';
+    for(const p of surface.weak)g.fillRect(x(p)-size/2,z(p)-size/2,size,size);
+    g.fillStyle='#b11c2b';g.fillText('赤   追加撮影の目安',640,50);
   }
   g.beginPath();
   for(const p of poses)p.link?g.lineTo(x(p),z(p)):g.moveTo(x(p),z(p));
@@ -83,24 +90,34 @@ export function drawCloud(canvas,map,OrbitControls){
     const obj=new T.Points(strip,new T.PointsMaterial({color:0xdca0ed,size:3.5,sizeAttenuation:false}));
     scene.add(obj);parts.push({obj,id:'stairs'});
   }
+  let showGaps=false;
+  const lights=new T.HemisphereLight(0xfff5ec,0xabbec8,1.75);
+  const sun=new T.DirectionalLight(0xfff7e8,1.85);sun.position.set(2,5,3);
+  scene.add(lights,sun);
   for(const floor of floors){
-    const {cloud,cell,free,walls,level:id}=floor;
+    const {cell,free,walls,level:id,surface}=floor;
     track(floor.poses,id,0xffa156);
-    const heights=cloud.map(p=>p.y/d).sort((a,b)=>a-b);
-    const low=heights[Math.floor(heights.length*.07)],high=heights[Math.floor(heights.length*.95)];
-    function layer(cells,color,opacity,isWall){
-      if(!cells.length)return;
-      const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}),cells.length);
-      cells.forEach((b,i)=>{
-        const bottom=isWall?Math.max(low,b.lo/d):low,top=isWall?Math.min(high,b.hi/d):low+.003;
-        mesh.setMatrixAt(i,new T.Matrix4().makeScale(cell/d,Math.max(.001,top-bottom),cell/d).setPosition(b.x/d,(bottom+top)/2,b.z/d));
-      });
+    if(!surface)continue;
+    const {low,high,weak}=surface;
+    const markers=new T.BufferGeometry().setFromPoints(weak.map(b=>vec({...b,y:low+cell*.3})));
+    const dots=new T.Points(markers,new T.PointsMaterial({color:0xff3651,size:5,sizeAttenuation:false,depthTest:false}));
+    dots.renderOrder=10;dots.visible=false;layers.push({mesh:dots,id,gap:true});scene.add(dots);
+    if(!(high>low))continue;
+    function layer(vertices,color,side=T.DoubleSide){
+      if(!vertices.length)return;
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
+      const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color,side,roughness:.94}));
+      mesh.scale.setScalar(1/d);
       mesh.visible=false;layers.push({mesh,id});scene.add(mesh);
     }
-    layer(free,0x62af92,.24,false);layer(walls,0xc0eadc,.46,true);
+    const slabs=panels(free,cell,low,high),shell=panels(walls,cell,low,high,true);
+    layer(slabs.base,0xcba779);
+    layer(slabs.lid,0xfff5e8,T.FrontSide); // open cutaway from above
+    layer(shell.vertical,0xe5e3d8);layer(shell.lid,0x6a9787);
   }
   function visibility(){
-    for(const {mesh,id} of layers)mesh.visible=showShell&&(mode==='all'||mode===id);
+    for(const {mesh,id,gap} of layers)mesh.visible=(gap?showGaps:showShell)&&(mode==='all'||mode===id);
     for(const {obj,id} of parts)obj.visible=mode==='all'||mode===id;
   }
   const bounds=geo.boundingBox.clone();
@@ -148,8 +165,8 @@ export function drawCloud(canvas,map,OrbitControls){
     cam.aspect=w/h;cam.updateProjectionMatrix();renderer.setSize(w,h,false);if(first){focus(selected);first=false}else paint();
   };
   const observer=new ResizeObserver(resize);observer.observe(canvas);controls.addEventListener('change',paint);resize();
-  return {focus,select,shell(on){showShell=on;visibility();paint()},save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
-    dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry.dispose();o.material.dispose();o.dispose?.()});renderer.dispose()}};
+  return {focus,select,gaps(on){showGaps=on;visibility();paint()},shell(on){showShell=on;visibility();paint()},save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
+    dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry?.dispose();o.material?.dispose();o.dispose?.()});renderer.dispose()}};
 }
 
 // Interpolate camera centres and rotation, never across an untracked passage.

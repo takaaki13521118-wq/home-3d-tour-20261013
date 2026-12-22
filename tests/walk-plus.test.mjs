@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {combine} from '../walk-archive.mjs';
+import {panels,analyzeFloor,estimate} from '../walk-surfaces.mjs';
+import {candidates} from '../walk-media.mjs';
+
+const a={files:Array.from({length:170},(_,i)=>i),breaks:[10],seconds:80,aspect:1.5,height:1.4};
+const b={files:Array.from({length:50},(_,i)=>170+i),breaks:[40],seconds:20,aspect:1.5};
+const c=combine(a,b);
+assert.equal(c.files.length,180);
+assert.deepEqual(c.breaks,[10,130,170]);
+assert.deepEqual(c.breaks.map(k=>[c.files[k-1],c.files[k]]),[[9,10],[169,170],[209,210]]);
+assert.equal(c.files.at(-1),219);
+assert.equal(c.height,1.4);
+assert.throws(()=>combine(c,b),/4本/);
+assert.throws(()=>combine(a,{...b,seconds:102}),/3分/);
+assert.throws(()=>combine(a,{...b,aspect:.67}),/比率/);
+assert.equal(a.files.length,170);
+const free=[],cloud=[];
+for(let u=0;u<20;u++)for(let v=0;v<20;v++){
+  const x=u*.2,z=v*.2;
+  free.push({x,z,u,v,views:u===0?1:3});
+  for(const y of [0,2.6])cloud.push({x,y,z});
+}
+const input={cell:.2,free,cloud,poses:[{x:0,y:1.4,z:0,room:0},{x:3.8,y:1.4,z:0,room:1}],walls:[]};
+const surface=analyzeFloor(input);
+assert.equal(surface.weak.length,20);
+assert.equal(estimate(surface,1.4).ceiling,2.6);
+assert.equal(Math.round(estimate(surface,1.4).area),16);
+assert.equal(Math.round(estimate(surface,1.4,0).area),8);
+assert.equal(estimate(surface,0),null);
+assert.equal(analyzeFloor({...input,uncertain:true}),null);
+assert.equal(estimate(analyzeFloor({...input,cloud:cloud.filter(p=>!p.y)}),1.4).ceiling,null);
+const mesh=panels(free,.2,0,2.6,true);
+assert.equal(mesh.vertical.length,80*18);
+assert.equal(mesh.base.length,400*18);
+assert.equal(mesh.lid.length,mesh.base.length);
+assert.ok(mesh.base[0]>-.1);
+assert.ok(mesh.vertical.every(Number.isFinite));
+const box={bbox:[0,0,20,12],score:.81};
+assert.deepEqual(candidates(['chair','person','refrigerator'].map(name=>({...box,class:name})).concat({...box,class:'tv',score:.2})).map(p=>p.label),['椅子','冷蔵庫']);
+const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const html=read('index.html');
+for(const [,id] of read('walk.mjs').matchAll(/\bel\('([\w]+)'\)/g))assert.equal(html.split('id="wk'+id+'"').length,2,id);
+console.log('PASS: clip budgets, immutable merge, floor support, connected area, red zones, surface seams, labels, controls');

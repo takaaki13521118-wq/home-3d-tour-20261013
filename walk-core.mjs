@@ -33,7 +33,7 @@ export function inspect(data,prev,w=96,h=72){
   const hint=avg<40?'暗い場所です。照明をつけてください':avg>230?'明るすぎます。逆光を避けてください':
     ok<3?'模様のある物やドア枠を一緒に映してください':delta>53?'速すぎるかもしれません。少しゆっくり':
     prev&&delta<1.4?'向きを変えるだけでなく、少し横へ移動してください':
-    ok<7?'オレンジの部分も角度を変えて撮りましょう':'前の景色を残しながらゆっくり進んでください';
+    ok<7?'赤い部分も角度を変えて撮りましょう':'前の景色を残しながらゆっくり進んでください';
   return {gray,detail,hint,usable:avg>=40&&avg<=230&&ok>=3&&delta<=53,delta};
 }
 export function mapScan({cams,points,breaks=[]}){
@@ -127,7 +127,11 @@ function projectFloor(poses,cloud,cams,d,uncertain=false,rise=0){
     }
     rays.forEach((len,k)=>{
       const a=p.a+k*Math.PI/36;
-      if(Number.isFinite(len))for(let s=0;s<len-cell;s+=cell*.85)at(p.x+Math.sin(a)*s,p.z-Math.cos(a)*s).free++;
+      if(Number.isFinite(len))for(let s=0;s<len-cell;s+=cell*.85){
+        const b=at(p.x+Math.sin(a)*s,p.z-Math.cos(a)*s);
+        b.free++;
+        if(b.lastView!==i){b.views=(b.views||0)+1;b.lastView=i}
+      }
     });
   }
   const walls=cells.filter(b=>b.wall);

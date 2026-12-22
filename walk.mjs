@@ -1,5 +1,8 @@
-import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=turn1';
-import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=turn1';
+import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=plus1';
+import {analyzeFloor,estimate} from './walk-surfaces.mjs?v=plus1';
+import {inspectObjects,recordView} from './walk-media.mjs?v=plus1';
+import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=plus1';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=plus1';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -52,7 +55,7 @@ export async function exampleFrames(signal){
 
 function solve(files,dim,signal,progress,breaks){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=turn1',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=plus1',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -83,20 +86,66 @@ export function openWalk($,OrbitControls){
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
     if(url)URL.revokeObjectURL(url);url=null;
   }
+  let pending=null,version=0;
+  async function refresh(){
+    const list=el('Drafts'),ticket=++version;
+    list.replaceChildren();
+    try{
+      const rows=await drafts();
+      if(ticket!==version||!dialog.open)return;
+      if(rows.length){
+        const head=document.createElement('strong');head.textContent='この端末の下書き';
+        list.className='wkPanel';list.append(head);
+      }
+      for(const row of rows.sort((a,b)=>b.time-a.time)){
+        const div=document.createElement('div'),label=document.createElement('span');
+        label.textContent=(row.demo?'見本 ・ ':'')+new Date(row.time).toLocaleString('ja-JP')+' ・ '+row.clips+'本 '+row.count+'枚';
+        div.append(label);
+        for(const name of ['再開','続きから撮影','削除']){
+          const b=document.createElement('button');b.textContent=name;
+          b.onclick=async()=>{
+            try{
+              if(name==='削除'){
+                if(!confirm(label.textContent+' の下書きを削除しますか？'))return;
+                await eraseDraft(row.id);if(ticket===version)refresh();
+              }else{
+                const data=await readDraft(row.id);
+                if(!data)throw Error();
+                if(ticket!==version||!dialog.open)return;
+                if(name==='再開')run('resume',data);
+                else if(data.breaks.length>=3||data.seconds>178)status('追加撮影の上限です。「再開」で解析できます。');
+                else run('live',null,data,true);
+              }
+            }catch{status('下書きを開けません。もう一度お試しください。')}
+          };
+          div.append(b);
+        }
+        list.append(div);
+      }
+    }catch{if(ticket===version)list.textContent='このブラウザでは下書きが使えません。'}
+  }
+  function cancel(msg=''){
+    if(!pending){reset(msg);return}
+    pending.abort();pending=null;release();page('Result');status(msg+' 追加前の結果を残しました。');
+  }
   function reset(msg=''){
+    pending?.abort();pending=null;version++;
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;
-    for(const id of ['Play','Rewind','Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    for(const id of ['Pause','Red','Add','Append','Save','Height','Detect','Film','Play','Rewind','Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    el('Extra').onchange=null;el('Extra').value='';
+    el('Objects').replaceChildren();el('Pause').onclick=null;
     el('Screen').replaceChildren();el('Links').replaceChildren();el('Spaces').replaceChildren();el('Levels').replaceChildren();el('File').value='';page('Intro');status(msg);
+    if(dialog.open)refresh();else el('Drafts').replaceChildren();
     if(msg)el('Status').scrollIntoView({block:'nearest'});
   }
   const visibility=()=>{
     if(!document.hidden)return;
-    if(!el('Capture').hidden)reset('画面が閉じたためカメラを停止しました。撮影をやり直してください。');
+    if(!el('Capture').hidden)cancel('画面が閉じたためカメラを停止しました。');
     if(gs?.training)el('Train').click();
   };
   dialog.onclose=()=>{reset();document.removeEventListener('visibilitychange',visibility)};
   el('Close').onclick=()=>dialog.close();
-  el('Cancel').onclick=el('Again').onclick=()=>reset();
+  el('Cancel').onclick=()=>cancel();el('Again').onclick=()=>reset();
   el('Finish').onclick=()=>{if(finishLive){el('Finish').disabled=true;finishLive()}};
   el('Start').onclick=()=>run('live');
   el('Movie').onclick=()=>el('File').click();
@@ -105,9 +154,12 @@ export function openWalk($,OrbitControls){
   el('StairDemo').onclick=()=>run('stairs');
   el('FoldDemo').onclick=()=>run('fold');
   document.addEventListener('visibilitychange',visibility);
-  dialog.showModal();page('Intro');
+  dialog.showModal();page('Intro');refresh();
 
-  async function record(signal){
+  async function record(signal,base){
+    const maxSeconds=180-(base?.seconds||0);
+    const pause=el('Pause');
+    pause.disabled=true;el('PauseInfo').textContent='6枚から、このブラウザに静止画を保存できます。';
     if(!navigator.mediaDevices?.getUserMedia)throw Error('カメラに対応していません。「動画を選ぶ」をお使いください。');
     let angle=null,first=null,done=false;
     finishLive=()=>done=true;
@@ -132,7 +184,21 @@ export function openWalk($,OrbitControls){
     const seen=Array(12).fill(0);
     let prev=null,last=null,files=[],stride=400,next=0,still=0;
     const start=performance.now();
-    while(!done&&performance.now()-start<180000){
+    const snapshot=()=>({files:files.slice(0,180),breaks:[],aspect:video.videoWidth/video.videoHeight,seconds:Math.min(maxSeconds,(performance.now()-start)/1000)});
+    let saving=false;
+    pause.onclick=async()=>{
+      if(saving||files.length<6)return;
+      saving=true;pause.disabled=true;el('Finish').disabled=true;
+      el('PauseInfo').textContent='保存中…';
+      try{
+        await saveDraft(combine(base,snapshot()));
+        if(!signal.aborted)reset('下書きに保存しました。「再開」で解析できます。');
+      }catch(e){
+        if(!signal.aborted)el('PauseInfo').textContent=/[ぁ-ん]/.test(e.message)?e.message:'保存できません。空き容量をご確認ください。';
+      }finally{saving=false}
+    };
+    while(!done&&(saving||performance.now()-start<maxSeconds*1000)){
+      if(saving){signal.throwIfAborted();await delay(100);continue}
       signal.throwIfAborted();
       if(!media.getVideoTracks()[0]?.enabled||media.getVideoTracks()[0].readyState==='ended')break;
       const ms=performance.now()-start;
@@ -148,7 +214,7 @@ export function openWalk($,OrbitControls){
       const count=seen.filter(x=>x>=2).length;
       const missing=seen.findIndex(v=>v<2);
       el('Sectors').hidden=here===null;
-      el('Guide').textContent='緑は目印あり、橙は不足。'+(here===null?'方位センサーなし。映像の細部だけを案内します。':
+      el('Guide').textContent='緑は目印あり、赤は不足。'+(here===null?'方位センサーなし。映像の細部だけを案内します。':
         '撮影方向の目安 '+count+'/12　'+(missing<0?'全周撮影済み':'未撮影は開始時から時計回り約'+missing*30+'°'));
       el('Hint').textContent=snap.hint;
       if(ms>=next){
@@ -161,10 +227,10 @@ export function openWalk($,OrbitControls){
         next=ms+stride;
       }
       if(still>=3)el('Hint').textContent='同じ景色が続いています。ゆっくり横にも移動しましょう。';
-      status(Math.floor(ms/1000)+'秒 / 180秒 ・ '+files.length+'枚を保持');
-      el('Finish').disabled=files.length<6;await delay(155);
+      status(Math.floor(ms/1000)+'秒 / '+Math.floor(maxSeconds)+'秒 ・ '+files.length+'枚を保持');
+      pause.disabled=el('Finish').disabled=saving||files.length<6;await delay(155);
     }
-    return files.slice(0,180);
+    signal.throwIfAborted();return snapshot();
   }
 
   async function extract(clips,signal,breaks){
@@ -197,7 +263,7 @@ export function openWalk($,OrbitControls){
       }
       release();
     }
-    return files;
+    return {files,breaks,aspect,seconds:durations.reduce((a,b)=>a+b,0)};
   }
   function progress({stage,done,total,trial,passes}){
     const bar=$('#wkBusy progress');
@@ -222,27 +288,43 @@ export function openWalk($,OrbitControls){
     }
     return files;
   }
-  async function run(mode,file){
-    reset();task=new AbortController();const {signal}=task;
+  async function run(mode,file,base=null,fromDraft=false){
+    if(pending)return;
+    if(base&&!fromDraft){
+      pending=new AbortController();
+      if(gs?.training)el('Train').click();
+    }else{reset();task=new AbortController()}
+    const {signal}=pending||task;
     try{
       page('Busy');progress({stage:'画像を準備しています…'});
-      const breaks=[];
-      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal,breaks):['stairs','fold'].includes(mode)?stairDemo(signal,mode==='fold'):exampleFrames(signal));
+      let part;
+      if(mode==='live')part=await record(signal,base);
+      else if(mode==='movie')part=await extract(file,signal,[]);
+      else if(mode==='resume')part=file;
+      else{
+        const files=await (mode==='demo'?exampleFrames(signal):stairDemo(signal,mode==='fold'));
+        part={files,breaks:[],seconds:files.length/2.5,demo:true,aspect:mode==='demo'?560/360:384/248};
+      }
       signal.throwIfAborted();release();
-      if(files.length<6)throw Error('撮影位置が足りません。もう少し長く撮影してください。');
+      if(part.files.length<6)throw Error('撮影位置が足りません。もう少し長く撮影してください。');
+      const data=combine(base,part),{files,breaks}=data;
       const dim=Math.min(640,Math.floor(Math.sqrt(17500000/files.length)));
       page('Busy');progress({stage:files.length+'枚を端末内で解析中…'});
       const recon=await solve(files,dim,signal,progress,breaks);signal.throwIfAborted();
       const map=mapScan(recon);
-      page('Result');show(map,recon,files,dim,signal,['demo','stairs','fold'].includes(mode));
+      if(pending){
+        pending=null;reset();task=new AbortController();
+      }
+      page('Result');show(map,recon,data,dim,task.signal);
     }catch(e){
       if(signal.aborted)return;
       console.warn('Walk scan',e.message);
-      reset(e instanceof DOMException?'カメラや動画を開けません。ブラウザのカメラ許可を確認するか、撮影済みの動画を選んでください。':
+      cancel(e instanceof DOMException?'カメラや動画を開けません。ブラウザのカメラ許可を確認するか、撮影済みの動画を選んでください。':
         /[ぁ-ん]/.test(e.message)?e.message:'解析できませんでした。短い動画でお試しください。');
     }
   }
-  function show(map,recon,files,dim,signal,demo){
+  function show(map,recon,data,dim,signal){
+    const {files,demo}=data;
     const {poses,zones,cloud:points}=map;
     const boundaries=recon.breaks||[];
     const gaps=poses.slice(1).filter((p,i)=>!p.link&&!boundaries.some(k=>k>poses[i].i&&k<=p.i)).length;
@@ -255,7 +337,67 @@ export function openWalk($,OrbitControls){
     el('Summary').textContent=roomText+(recon.rejected?' 位置が不安定な'+recon.rejected+'地点を除外。':'')+' 推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
       (poses.length/files.length<.75||gaps?'未復元の区間があります。出入口の前後を重ねて撮り直してください。':'撮影方向は部屋全体の復元率ではありません。');
     const multi=!!map.levels,levels=map.levels||[map];
-    let active='all',floor=levels[0],chosen=null,viewIndex=0;
+    for(const l of levels)l.surface=analyzeFloor(l);
+    let active='all',floor=levels[0],chosen=null,viewIndex=0,showGaps=false;
+    const red=el('Red'),height=el('Height'),detect=el('Detect'),extra=el('Extra');
+    red.setAttribute('aria-pressed','false');el('GapNote').hidden=true;
+    red.onclick=()=>{
+      showGaps=!showGaps;red.setAttribute('aria-pressed',String(showGaps));
+      el('GapNote').hidden=!showGaps;
+      cloud?.gaps(showGaps);redraw();
+    };
+    height.value=data.height||'';
+    el('Measure').open=el('Identify').open=false;
+    function sizes(){
+      const value=height.valueAsNumber;
+      data.height=height.value;
+      const lines=[];
+      if(!(value>=.5&&value<=2.4))lines.push('撮影時の高さを0.50〜2.40 mで入力してください。');
+      else for(const l of levels){
+        const m=estimate(l.surface,value);
+        const name=multi?l.level+'階 ・ ':'';
+        if(!m?.area){lines.push(name+'床の情報不足。床を広く撮ってください。');continue}
+        lines.push(name+'見通せた床 約'+m.area.toFixed(1)+' m²'+(m.ceiling?' ／ 天井高 約'+m.ceiling.toFixed(2)+' m':' ／ 天井は判定保留'));
+        visibleRooms(l).forEach((room,i)=>{
+          const area=estimate(l.surface,value,room.id)?.area;
+          if(area)lines.push('部屋 '+(i+1)+'　見通せた床 約'+area.toFixed(1)+' m²');
+        });
+      }
+      el('Sizes').textContent=lines.join('\n');
+    }
+    height.oninput=sizes;
+    const available=4-data.breaks.length-1,left=Math.floor(180-data.seconds);
+    const locked=available<1||left<2;
+    el('Budget').textContent=locked?'上限に達しました。下書きには保存できます。':'あと'+available+'本・計'+left+'秒まで。同じ向き・倍率で、前の撮影と同じ目印を数秒映してください。合計180枚を超えると間引いて再解析します。';
+    el('Add').disabled=el('Append').disabled=locked;
+    el('Add').onclick=()=>{stop();run('live',null,data)};
+    el('Append').onclick=()=>{stop();extra.click()};
+    extra.onchange=()=>{const list=Array.from(extra.files);extra.value='';if(list.length)run('movie',list,data)};
+    el('Save').disabled=false;el('Saved').textContent='';
+    el('Save').onclick=async()=>{
+      el('Save').disabled=true;
+      try{await saveDraft(data);if(!signal.aborted)el('Saved').textContent='下書きに保存しました。スキャンの最初の画面から再開できます。'}
+      catch{if(!signal.aborted)el('Saved').textContent='下書きを保存できません。空き容量やブラウザ設定をご確認ください。'}
+      finally{if(!signal.aborted)el('Save').disabled=false}
+    };
+    const detection=el('Detection');
+    detect.disabled=false;detection.textContent='';
+    detect.onclick=async()=>{
+      detect.disabled=true;
+      try{
+        const results=await inspectObjects(files,poses,signal,(i,n)=>detection.textContent='画像を判定中… '+i+' / '+n);
+        if(signal.aborted)return;
+        el('Objects').replaceChildren();
+        for(const {label,score,preview,index} of results){
+          const figure=document.createElement('figure'),caption=document.createElement('figcaption');
+          caption.textContent=label+' 候補 '+Math.round(score*100)+'% ・ 地点'+(index+1);
+          figure.append(preview,caption);el('Objects').append(figure);
+        }
+        detection.textContent=results.length?results.length+'種類の候補。枠内を確認してください。個数や配置は未確定です。':'対象の家具・家電は見つかりませんでした。';
+      }catch(e){
+        if(!signal.aborted)detection.textContent=/[ぁ-ん]/.test(e.message)?e.message:'判定できませんでした。通信を確認してもう一度お試しください。';
+      }finally{if(!signal.aborted)detect.disabled=false}
+    };
     const plan=$('#wkPlan canvas'),tabs=el('Levels'),connection=el('Connection');
     const indexOf=p=>poses.findIndex(v=>v.i===p.i);
     const visibleRooms=l=>l.rooms.filter(r=>r.neighbours.length);
@@ -263,7 +405,7 @@ export function openWalk($,OrbitControls){
       const r=visibleRooms(levels[i]).findIndex(room=>room.id===n);
       return (i+1)+'階'+(r>=0?' 部屋'+(r+1):'');
     };
-    tabs.hidden=!multi;
+    sizes();tabs.hidden=!multi;
     connection.hidden=!multi&&!map.uncertain;
     const messages={
       slope:'斜面の可能性があります。段の繰り返しを確認できず、階の接続と平面図を保留しました。',
@@ -280,9 +422,18 @@ export function openWalk($,OrbitControls){
     const landing=map.stairs?.find(s=>s.landing)?.landing;
     const play=el('Play'),rewind=el('Rewind'),playback=el('Playback'),position=el('Position');
     playback.hidden=true;position.textContent='';
-    let frameId=null;
+    let frameId=null,finishFilm=null,filmURL=null;
+    const film=el('Film'),filmInfo=el('FilmInfo'),preview=el('Preview'),link=el('Download');
+    film.hidden=true;film.disabled=false;filmInfo.textContent='';
+    function clearFilm(){
+      preview.pause();preview.removeAttribute('src');preview.load();link.removeAttribute('href');
+      link.hidden=preview.hidden=true;
+      if(filmURL)URL.revokeObjectURL(filmURL);filmURL=null;
+    }
+    signal.addEventListener('abort',clearFilm,{once:true});
     function stop(){
       if(frameId!==null)cancelAnimationFrame(frameId);
+      if(finishFilm){finishFilm();finishFilm=null}
       frameId=null;play.textContent='経路を再生';
     }
     signal.addEventListener('abort',stop,{once:true});
@@ -297,17 +448,17 @@ export function openWalk($,OrbitControls){
     }
     el('Legend').textContent=multi?'紫は階段候補、橙は各階の撮影経路です。低い方を1階としています。段数・実寸は未確定です。ドラッグで回転、ピンチで拡大。':'ドラッグで回転、ピンチで拡大。オレンジの線は撮影経路です。';
     el('Ply').textContent=multi?'全体の点群を保存（PLY）':'点群を保存（PLY）';
-    const redraw=()=>drawPlan(plan,floor,chosen,map);
+    const redraw=()=>drawPlan(plan,floor,chosen,map,showGaps);
     el('Png').onclick=()=>{
       const name=multi?'walk-plan-'+floor.level+'F.png':'walk-plan.png';
-      drawPlan(plan,floor,null,map);plan.toBlob(b=>download(b,name));redraw();
+      drawPlan(plan,floor,null,map,showGaps);plan.toBlob(b=>download(b,name));redraw();
     };
     function follow(p){
       stop();viewIndex=indexOf(p);describe(viewIndex);
       if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
     }
     function pick(key,keepView=false){
-      active=key;chosen=null;el('Shell').disabled=key==='stairs';
+      active=key;chosen=null;el('Shell').disabled=key==='stairs';red.disabled=key==='stairs';
       if(typeof key==='number')floor=levels[key-1];
       for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.level===String(key)));
       const roomList=visibleRooms(floor);
@@ -355,6 +506,7 @@ export function openWalk($,OrbitControls){
     }
     function tab(key){
       stop();
+      el('Coverage').hidden=key==='GS'||!levels.some(l=>l.surface);
       el('Spaces').hidden=key==='GS'&&!gs?.trainer;
       for(const [button,section] of [['3D','Cloud'],['2D','Plan'],['GS','Splat']]){
         el(section).hidden=button!==key;el(button).setAttribute('aria-pressed',String(button===key));
@@ -371,11 +523,12 @@ export function openWalk($,OrbitControls){
     try{
       cloud=drawCloud($('#wkCloud canvas'),map,OrbitControls);
       el('Ply').onclick=()=>cloud.save();
-      const shell=el('Shell');
-      shell.setAttribute('aria-pressed','false');shell.hidden=map.uncertain||!levels.some(l=>l.walls.length);
+      const shell=el('Shell');el('SurfaceNote').hidden=true;
+      shell.setAttribute('aria-pressed','false');shell.hidden=!levels.some(l=>l.surface);
       shell.onclick=()=>{
         const on=shell.getAttribute('aria-pressed')!=='true';
         shell.setAttribute('aria-pressed',String(on));cloud.shell(on);
+        el('SurfaceNote').hidden=!on;
       };
     }catch{
       if(map.uncertain)throw Error('3D表示が使えず、階の区別もできません。階ごとに動画を選んでください。');
@@ -389,13 +542,15 @@ export function openWalk($,OrbitControls){
     let goal=3600;
     function complete(){
       if(!gs?.trainer)return;
+      film.hidden=false;
+      filmInfo.textContent='選択地点から経路の切れ目までを録画します。画面を開いてください。';
       train.hidden=true;playback.hidden=false;describe(+seek.value);more.hidden=save.hidden=false;
       info.textContent='学習完了 ・ '+gs.trainer.n.toLocaleString()+'点。スライダーで撮影位置の間も見られます。';
       gs.view.renderNow();
     }
     more.onclick=()=>{
       if(!gs?.trainer||gs.training||gs.trainer.iter<goal)return;
-      stop();playback.hidden=true;goal=gs.continueFor(2000);train.textContent='一時停止';train.hidden=false;more.hidden=save.hidden=true;
+      stop();film.hidden=true;playback.hidden=true;goal=gs.continueFor(2000);train.textContent='一時停止';train.hidden=false;more.hidden=save.hidden=true;
       info.textContent='追加学習中…';
     };
     train.onclick=async()=>{
@@ -448,6 +603,24 @@ export function openWalk($,OrbitControls){
           };
           frameId=requestAnimationFrame(tick);
         };
+        film.onclick=()=>{
+          stop();
+          if(!replaySpan(poses,+seek.value)){filmInfo.textContent='連続した経路の開始地点を選んでください。';return}
+          try{
+            clearFilm();film.disabled=true;
+            finishFilm=recordView(canvas,signal,blob=>{
+              film.disabled=false;
+              if(!blob){filmInfo.textContent='書き出せません。もう一度お試しください。';return}
+              const ext=blob.type.startsWith('video/mp4')?'mp4':'webm';
+              preview.src=link.href=filmURL=URL.createObjectURL(blob);
+              preview.hidden=link.hidden=false;link.download='house-tour.'+ext;
+              link.textContent='動画を保存（'+ext.toUpperCase()+'）';
+              filmInfo.textContent='録画した区間を再生して確認できます。';
+            });
+            filmInfo.textContent='内覧動画を録画中。再生を止めると、そこまでの映像を保存できます。';
+            play.click();
+          }catch{film.disabled=false;filmInfo.textContent='このブラウザでは録画できません。別のブラウザでお試しください。'}
+        };
         session.on('log',message=>{
           if(gs!==session)return;
           if(message.startsWith('frame loop:')){
@@ -464,7 +637,7 @@ export function openWalk($,OrbitControls){
           if(gs!==session)return;
           if(kind==='train-complete'&&!session.training)complete();
           if(kind==='device-lost'){
-            stop();playback.hidden=true;gs=null;session.dispose();seek.hidden=save.hidden=more.hidden=true;train.hidden=false;el('Screen').replaceChildren();
+            stop();film.hidden=true;playback.hidden=true;gs=null;session.dispose();seek.hidden=save.hidden=more.hidden=true;train.hidden=false;el('Screen').replaceChildren();
             train.textContent='もう一度試す';info.textContent='GPUの処理が停止しました。点群と平面図は引き続き使えます。';
           }
         });
