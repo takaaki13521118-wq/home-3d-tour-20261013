@@ -1,4 +1,4 @@
-import {generateIris} from './walk-iris-service.mjs?v=iris1';
+import {generateIris} from './walk-iris-service.mjs?v=iris2';
 
 // Equirectangular image rows cover progressively less solid angle towards each pole.
 export function missingFraction({observed,width,height}){

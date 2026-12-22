@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {panorama} from '../walk-photos.mjs';
 import {boundary,missingFraction,composite} from '../walk-iris.mjs';
-import {generateIris} from '../walk-iris-service.mjs';
+import {generateIris,readIrisImage} from '../walk-iris-service.mjs';
 
 const width=256,height=128;
 const cameras=angles=>angles.map((angle,imgIdx)=>{
@@ -70,7 +70,10 @@ globalThis.fetch=async(url,options)=>{
   }
   if(url===origin+'/file=/tmp/out.png')return new Response('result',{headers:{'content-type':'image/png'}});
   const results=url.endsWith('attach/12345678')?[{value:[{}]}]:[null,null,{url:origin+'/file=/tmp/out.png'}];
-  return new Response('event: heartbeat\r\ndata: null\r\n\r\nevent: complete\ndata: '+JSON.stringify(results)+'\n\n');
+  const stream=new TextEncoder().encode('event: heartbeat\r\ndata: null\r\n\r\nevent: complete\ndata: '+JSON.stringify(results)+'\n\n');
+  return new Response(new ReadableStream({start(c){
+    for(let i=0;i<stream.length;i+=3)c.enqueue(stream.slice(i,i+3));c.close();
+  }}));
 };
 try{
   const result=await generateIris([shot],new AbortController().signal);
@@ -80,3 +83,41 @@ try{
   assert.equal(requests,7);
 }finally{globalThis.fetch=oldFetch}
 console.log('PASS: one anonymous session, metadata boundaries, event handling, no retry after quota error');
+
+// Exercise external failures without uploading any photos or consuming a demo quota.
+for(const [status,detail,expected] of [
+  [429,'quota exceeded',/無料枠/],
+  [500,'ZeroGPU worker unavailable',/生成用GPU/],
+  [503,'service busy',/混雑/],
+  [500,'unknown service error',/結果を取得できません/]
+]){
+  let calls=0,cancelled=false;
+  globalThis.fetch=async()=>{calls++;return new Response(new ReadableStream({
+    start(c){c.enqueue(new TextEncoder().encode(detail))},
+    cancel(){cancelled=true}
+  }),{status})};
+  try{await assert.rejects(generateIris([shot],new AbortController().signal),expected)}
+  finally{globalThis.fetch=oldFetch}
+  assert.equal(calls,1);assert.equal(cancelled,true);
+}
+// No content-length is common for streamed output. Do not wait for an oversized body to end.
+let cancelled=false;
+const huge=new Response(new ReadableStream({
+  start(c){for(let i=0;i<5;i++)c.enqueue(new Uint8Array(10e6))},
+  cancel(){cancelled=true}
+}),{headers:{'Content-Type':'image/png'}});
+await assert.rejects(readIrisImage(huge),/40MB/);assert.equal(cancelled,true);
+await assert.rejects(readIrisImage(new Response('oops',{headers:{'Content-Type':'text/html'}})));
+await assert.rejects(readIrisImage(new Response('',{headers:{'Content-Type':'image/png'}})));
+const aborted=new AbortController();aborted.abort();
+await assert.rejects(readIrisImage(new Response('png',{headers:{'Content-Type':'image/png'}}),aborted.signal),{name:'AbortError'});
+const midstream=new AbortController();let readCount=0,stopped=false;
+const interrupted=new Response(new ReadableStream({
+  pull(c){readCount++;midstream.abort();c.enqueue(new Uint8Array([1,2,3]))},
+  cancel(){stopped=true}
+}),{headers:{'Content-Type':'image/png'}});
+await assert.rejects(readIrisImage(interrupted,midstream.signal),{name:'AbortError'});
+assert.equal(stopped,true);assert.ok(readCount<=2);
+const valid=await readIrisImage(new Response('png',{headers:{'Content-Type':'image/png; charset=binary'}}));
+assert.equal(valid.type,'image/png');assert.equal(await valid.text(),'png');
+console.log('PASS: quota vs GPU vs busy errors, no resend, partial body cancellation, oversized/chunked/empty/wrong-type response, abort and retry');

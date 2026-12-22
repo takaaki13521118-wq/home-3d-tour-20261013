@@ -1,4 +1,4 @@
-import {irisPanel} from './walk-iris.mjs?v=iris1';
+import {irisPanel} from './walk-iris.mjs?v=iris2';
 import {panels} from './walk-surfaces.mjs?v=plus1';
 import * as T from 'three';
 import {encodeCloud} from './scan-core.mjs?v=scan1';

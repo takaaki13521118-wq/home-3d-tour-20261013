@@ -3,15 +3,43 @@ export const irisOrigin='https://speridlabs-iris-360.hf.space';
 const api=irisOrigin+'/gradio_api';
 const requestOptions={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'};
 function problem(detail){
-  if(/quota|limit exceeded|too many requests|429|zero.?gpu/i.test(detail))
+  if(/quota|limit exceeded|too many requests|429/i.test(detail))
     return Error('公式デモの無料枠を利用できません。時間をおいて試すか、作成済みの全景を読み込んでください。');
   if(/queue|503|busy/i.test(detail))return Error('公式デモが混雑しています。時間をおいてお試しください。');
+  if(/zero.?gpu|gpu|cuda/i.test(detail))return Error('公式デモの生成用GPUを利用できません。時間をおいて試すか、作成済みの全景を読み込んでください。');
   return Error('Iris-360から結果を取得できませんでした。通信状態や公式デモの稼働状況をご確認ください。');
 }
 async function request(url,signal,options={}){
   const r=await fetch(url,{...requestOptions,...options,signal});
-  if(!r.ok)throw problem(r.status+' '+(await r.text()).slice(0,512));
+  if(!r.ok){
+    const reader=r.body?.getReader();
+    let detail='';
+    try{if(reader)detail=new TextDecoder().decode((await reader.read()).value?.slice(0,512))}
+    finally{await reader?.cancel().catch(()=>{})}
+    throw problem(r.status+' '+detail);
+  }
   return r;
+}
+// Stop oversized or incorrectly typed responses before buffering the entire image.
+export async function readIrisImage(response,signal){
+  const type=response.headers.get('content-type')?.split(';')[0].trim();
+  const reader=response.body?.getReader();
+  try{
+    if(!reader||!/^image\/(png|webp|jpeg)$/.test(type||''))throw problem('');
+    if(Number(response.headers.get('content-length'))>40e6)throw Error('全景画像が40MBを超えています。小さくして読み込んでください。');
+    const chunks=[];let size=0;
+    for(;;){
+      signal?.throwIfAborted();
+      const {value,done}=await reader.read();
+      signal?.throwIfAborted();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>40e6)throw Error('全景画像が40MBを超えています。小さくして読み込んでください。');
+      chunks.push(value);
+    }
+    if(!size)throw problem('');
+    return new Blob(chunks,{type});
+  }finally{await reader?.cancel().catch(()=>{})}
 }
 async function readEvents(response){
   const reader=response.body.getReader(),decoder=new TextDecoder();
@@ -61,8 +89,5 @@ export async function generateIris(blobs,signal,progress=()=>{}){
   if(url.origin!==irisOrigin||!url.pathname.startsWith('/gradio_api/file=')||url.username||url.password)throw problem('');
   progress('生成された全景を読み込み中…');
   const result=await request(url.href,signal);
-  if(Number(result.headers.get('content-length'))>40e6)throw problem('');
-  const blob=await result.blob();
-  if(!blob.size||blob.size>40e6||!/^image\/(png|webp|jpeg)$/.test(blob.type))throw problem('');
-  return blob;
+  return readIrisImage(result,signal);
 }
