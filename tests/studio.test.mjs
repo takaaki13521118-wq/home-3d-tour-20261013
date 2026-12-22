@@ -17,7 +17,9 @@ class Element {
  replaceChildren(...items){this.children=items;}
  showModal(){this.open=true;}
  close(){this.open=false;this.handlers.close?.();this.onclose?.();}
- click(){return this.onclick?.();}
+ click(){this.clicks=(this.clicks??0)+1;return this.onclick?.();}
+ focus(){this.focused=true;}
+ scrollIntoView(){}
  setPointerCapture(){}
  querySelectorAll(){return [];}
  getBoundingClientRect(){return {left:0,top:0,width:1000,height:700};}
@@ -61,6 +63,17 @@ try {
  assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
  const original=geometry(app.custom.d);
  const walls=app.custom.solids;
+ $('#homeButton').click();
+ assert.equal($('#homeDialog').open,true,'home button opens the home screen');
+ assert.equal(app.planDialogOpen,true,'movement pauses while the home screen is open');
+ $('#homePlan').click();
+ assert.equal($('#homeDialog').open,false);
+ assert.equal($('#openPlanImport').clicks,1,'3D generation opens the existing drawing importer');
+ $('#homeButton').click();
+ $('#homeBlank').click();
+ assert.equal($('#editor').open,true,'the second home action opens the manual house form');
+ assert.equal($('#panel').classList.contains('collapsed'),false);
+ $('#togglePanel').click();
  $('#tour').click();
  assert.equal(app.mode,'inside');
  assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));

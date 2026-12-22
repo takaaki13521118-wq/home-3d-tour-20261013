@@ -206,6 +206,12 @@ function roomAt(x,z){if(custom?.d.version===2){const i=spaceAt(custom.space,x,z)
 function enterFromPlan(clientX,clientY){const rect=renderer.domElement.getBoundingClientRect();planMouse.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);planRay.setFromCamera(planMouse,camera);if(planRay.ray.intersectPlane(planPlane,planPoint)){if(routeEnabled){selectRoutePoint(planPoint);return;}const room=roomAt(planPoint.x,planPoint.z);if(room){if(custom?.d.version===2){const insideFloor=Math.abs(planPoint.x)<custom.d.width/2-.12&&Math.abs(planPoint.z)<custom.d.depth/2-.12;if(!(passWalls?insideFloor:allowed(planPoint.x,planPoint.z))){showToast('壁から離れた床をタップしてください。');return;}enter(room);camera.position.x=planPoint.x;camera.position.z=planPoint.z;}else enter(room);}}}
 const mobile=()=>matchMedia('(max-width:700px), (max-height:500px) and (orientation:landscape)').matches;
 function setPanelOpen(open){$('#panel').classList.toggle('collapsed',!open);$('#togglePanel').setAttribute('aria-expanded',String(open));$('#togglePanel').textContent=open?'閉じる':'メニュー';}
+const homeDialog=$('#homeDialog');
+$('#homeButton').onclick=()=>{if(homeDialog.open)return;resetInput();setPanelOpen(false);planDialogOpen=true;orbit.enabled=false;homeDialog.showModal();};
+$('#closeHome').onclick=()=>homeDialog.close();
+homeDialog.addEventListener('close',()=>{if(!$('#planDialog').open&&!$('#mapDialog').open&&!$('#spaceDialog').open){planDialogOpen=false;orbit.enabled=mode!=='inside';}});
+$('#homePlan').onclick=()=>{homeDialog.close();$('#openPlanImport').click();};
+$('#homeBlank').onclick=()=>{homeDialog.close();$('#editor').open=true;setPanelOpen(true);$('#editor').scrollIntoView({block:'start'});$('#editor summary').focus();};
 function closeMobilePanel(){if(mobile()||mode==='inside')setPanelOpen(false);}
 function syncPanelForMode(){document.body.classList.toggle('walkMode',mode==='inside');setPanelOpen(false);refreshStudio(mode);}
 let toastTimer;function showToast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3200);}

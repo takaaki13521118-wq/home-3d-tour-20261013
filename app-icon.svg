@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="住宅3D">
+  <rect width="512" height="512" rx="112" fill="#153f37"/>
+  <path d="M87 248 256 104l169 144" fill="none" stroke="#f8f6ed" stroke-width="33" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M125 234v178h262V234" fill="none" stroke="#f8f6ed" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M221 412V294h70v118" fill="none" stroke="#f8f6ed" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m314 291 43-24v72l-43 24z" fill="#f8f6ed" opacity=".8"/>
+</svg>
