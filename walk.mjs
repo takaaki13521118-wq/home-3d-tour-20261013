@@ -1,7 +1,7 @@
 import {photoBatch,photoLimit} from './walk-photos.mjs?v=iris2';
 import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=draft2';
 import {analyzeFloor,estimate} from './walk-surfaces.mjs?v=plus1';
-import {inspectObjects,recordView} from './walk-media.mjs?v=plus1';
+import {inspectObjects,createFilmExport} from './walk-media.mjs?v=film1';
 import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=photo1';
 import {photoViewer,drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=iris2';
 
@@ -471,15 +471,10 @@ export function openWalk($,OrbitControls){
     const landing=map.stairs?.find(s=>s.landing)?.landing;
     const play=el('Play'),rewind=el('Rewind'),playback=el('Playback'),position=el('Position');
     playback.hidden=true;position.textContent='';
-    let frameId=null,finishFilm=null,filmURL=null;
+    let frameId=null,finishFilm=null;
     const film=el('Film'),filmInfo=el('FilmInfo'),preview=el('Preview'),link=el('Download');
     film.hidden=true;film.disabled=false;filmInfo.textContent='';
-    function clearFilm(){
-      preview.pause();preview.removeAttribute('src');preview.load();link.removeAttribute('href');
-      link.hidden=preview.hidden=true;
-      if(filmURL)URL.revokeObjectURL(filmURL);filmURL=null;
-    }
-    signal.addEventListener('abort',clearFilm,{once:true});
+    const filmExport=createFilmExport({signal,button:film,info:filmInfo,preview,link});
     function stop(){
       if(frameId!==null)cancelAnimationFrame(frameId);
       if(finishFilm){finishFilm();finishFilm=null}
@@ -666,20 +661,8 @@ export function openWalk($,OrbitControls){
         film.onclick=()=>{
           stop();
           if(!replaySpan(poses,+seek.value)){filmInfo.textContent='連続した経路の開始地点を選んでください。';return}
-          try{
-            clearFilm();film.disabled=true;
-            finishFilm=recordView(canvas,signal,blob=>{
-              film.disabled=false;
-              if(!blob){filmInfo.textContent='書き出せません。もう一度お試しください。';return}
-              const ext=blob.type.startsWith('video/mp4')?'mp4':'webm';
-              preview.src=link.href=filmURL=URL.createObjectURL(blob);
-              preview.hidden=link.hidden=false;link.download='house-tour.'+ext;
-              link.textContent='動画を保存（'+ext.toUpperCase()+'）';
-              filmInfo.textContent='録画した区間を再生して確認できます。';
-            });
-            filmInfo.textContent='内覧動画を録画中。再生を止めると、そこまでの映像を保存できます。';
-            play.click();
-          }catch{film.disabled=false;filmInfo.textContent='このブラウザでは録画できません。別のブラウザでお試しください。'}
+          finishFilm=filmExport.record(canvas);
+          if(finishFilm)play.click();
         };
         session.on('log',message=>{
           if(gs!==session)return;

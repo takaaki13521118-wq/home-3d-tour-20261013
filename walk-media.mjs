@@ -50,21 +50,70 @@ export async function inspectObjects(files,poses,signal,progress){
 }
 
 export function recordView(canvas,signal,finish){
-  if(!canvas.captureStream||!window.MediaRecorder)throw Error('このブラウザでは録画できません。');
-  const mimeType=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(signal.aborted)throw Error('録画を中止しました。');
+  const Recorder=window.MediaRecorder;
+  if(!canvas.captureStream||!Recorder)throw Error('このブラウザでは録画できません。');
+  const mimeType=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>Recorder.isTypeSupported(t));
   if(!mimeType)throw Error('対応する動画形式がありません。');
   const stream=canvas.captureStream(24),parts=[];
-  const release=()=>stream.getTracks().forEach(t=>t.stop());
+  let rec,done=false,stopping=false,timer;
+  const complete=(blob,notify=true)=>{
+    if(done)return;done=true;clearTimeout(timer);
+    signal.removeEventListener('abort',abort);
+    if(rec)rec.ondataavailable=rec.onerror=rec.onstop=null;
+    try{if(rec&&rec.state!=='inactive')rec.stop();}catch{}
+    stream.getTracks().forEach(t=>t.stop());
+    if(notify&&!signal.aborted)finish(blob);
+  };
+  const abort=()=>complete(null,false);
   try{
-    const rec=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:4500000});
-    let failed=false;
+    rec=new Recorder(stream,{mimeType,videoBitsPerSecond:4500000});
     rec.ondataavailable=e=>{if(e.data?.size)parts.push(e.data)};
-    rec.onerror=()=>{failed=true};
-    rec.onstop=()=>{
-      release();
-      if(!signal.aborted)finish(!failed&&parts.length?new Blob(parts,{type:rec.mimeType||mimeType}):null);
-    };
+    rec.onerror=()=>complete(null);
+    rec.onstop=()=>complete(parts.length?new Blob(parts,{type:rec.mimeType||mimeType}):null);
+    signal.addEventListener('abort',abort,{once:true});
     rec.start();
-    return ()=>{if(rec.state!=='inactive')rec.stop()};
-  }catch(e){release();throw e}
+    return ()=>{
+      if(done||stopping)return;stopping=true;
+      // Some encoders fail without delivering their final stop event.
+      timer=setTimeout(()=>complete(null),5000);
+      try{if(rec.state!=='inactive')rec.stop();}catch{complete(null)}
+    };
+  }catch(e){complete(null,false);throw e}
+}
+
+// Keep the last usable export until a new recording has completed successfully.
+export function createFilmExport({signal,button,info,preview,link}){
+  let filmURL=null,recording=false;
+  function clear(){
+    preview.pause();preview.removeAttribute('src');preview.load();link.removeAttribute('href');
+    link.hidden=preview.hidden=true;
+    if(filmURL)URL.revokeObjectURL(filmURL);filmURL=null;
+    button.disabled=false;recording=false;
+  }
+  signal.addEventListener('abort',clear,{once:true});
+  function failure(message){
+    recording=false;button.disabled=false;
+    info.textContent=message+(filmURL?' 前の動画はそのまま保存できます。':'');
+  }
+  return {record(canvas){
+    if(recording||signal.aborted)return null;
+    recording=true;button.disabled=true;
+    try{
+      const stop=recordView(canvas,signal,blob=>{
+        recording=false;button.disabled=false;
+        if(!blob){failure('動画を書き出せませんでした。もう一度お試しください。');return}
+        let nextURL;
+        try{nextURL=URL.createObjectURL(blob);}catch{failure('動画を表示できませんでした。もう一度お試しください。');return}
+        const previous=filmURL,ext=blob.type.startsWith('video/mp4')?'mp4':'webm';
+        preview.pause();preview.src=link.href=filmURL=nextURL;
+        preview.hidden=link.hidden=false;link.download='house-tour.'+ext;
+        link.textContent='動画を保存（'+ext.toUpperCase()+'）';
+        if(previous)URL.revokeObjectURL(previous);
+        info.textContent='録画した区間を再生して確認できます。';
+      });
+      info.textContent='内覧動画を録画中。再生を止めると、そこまでの映像を保存できます。';
+      return stop;
+    }catch{failure('録画を開始できませんでした。対応ブラウザで再試行してください。');return null}
+  }};
 }
