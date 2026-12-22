@@ -7,17 +7,33 @@ body>header p{display:block;line-height:1.4;font-size:12px;margin:5px 0 0;font-w
 #togglePanel{display:block;position:fixed;right:16px;top:max(15px,env(safe-area-inset-top));z-index:8;box-shadow:var(--air)}
 #homeButton{display:grid;place-items:center;position:fixed;right:105px;top:max(15px,env(safe-area-inset-top));z-index:8;width:46px;height:46px;padding:0;border:0;border-radius:14px;box-shadow:var(--air);background:#153f37;-webkit-tap-highlight-color:transparent}
 #homeButton img{display:block;width:44px;height:44px;border-radius:13px}
-#homeDialog{width:min(92vw,460px);max-height:86dvh;overflow:auto;border:0;border-radius:22px;padding:22px;color:#153f37;background:#fffefa;box-shadow:0 24px 80px #0d262866}
-#homeDialog::backdrop{background:#0e2927a8}
-.homeTop{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.homeTop h2{margin:0;font-size:22px}
-#closeHome{min-height:44px;padding:8px 16px}
-.homeIntro{margin:18px 0;color:#52675b;line-height:1.6}
-#homeDialog .homeCard{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-height:84px;margin-top:12px;padding:16px 18px;text-align:left;border:1px solid #d9e1d7;border-radius:16px;background:#f0f5ee;color:#153f37}
-#homeDialog #homePlan{background:#153f37;color:white;border-color:#153f37}
-#homeDialog .homeCard strong{font-size:17px}
-#homeDialog .homeCard span{font-size:13px;line-height:1.5}
-.homeNote{margin:16px 0 0;font-size:12px;line-height:1.7;color:#65766a}
+#homeDialog{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:auto;border:0;border-radius:0;padding:0;color:#234236;background:#f7faf7}
+#homeDialog::backdrop{background:#f7faf7}
+.homeShell{min-height:100%;background:linear-gradient(160deg,#fff 0,#f5faf6 55%,#f0f6f1 100%)}
+.homeTop{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px max(22px,calc((100vw - 1100px)/2));background:#ffffffed;border-bottom:1px solid #dce8df}
+.homeBrand{display:flex;align-items:center;gap:10px;font-size:17px}
+.brandMark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#e1f0e7;color:#205c45;font-size:30px;line-height:1}
+#closeHome{min-height:44px;padding:8px 18px;border-radius:12px;background:#275944;color:#fff;border-color:#275944}
+.homeMain{width:min(1100px,100%);margin:auto;padding:42px 24px 58px}
+.homeHero{padding:26px 0 32px}
+.homeEyebrow{font-size:11px;font-weight:800;letter-spacing:.18em;color:#568069}
+.homeHero h2{font-size:clamp(30px,5vw,46px);line-height:1.2;margin:12px 0;color:#224938}
+.homeHero p{font-size:16px;line-height:1.7;margin:0;color:#567165}
+.homeSectionTitle{font-size:19px;margin:0 0 18px}
+.homeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#homeDialog .homeCard{display:flex;flex-direction:column;align-items:flex-start;gap:9px;min-height:178px;padding:22px;text-align:left;border:1px solid #d8e5db;border-radius:22px;background:#fff;color:#234236;box-shadow:0 8px 28px #183d2610;white-space:normal}
+#homeDialog .homeCard:hover,#homeDialog .homeCard:focus-visible{border-color:#55a079;background:#f5fbf6;transform:translateY(-2px)}
+#homeDialog .homeCard.featured{border-color:#6bad82;background:#e9f5ec}
+#homeDialog .homeCard strong{font-size:19px;line-height:1.35}
+#homeDialog .homeCard span:last-child{font-size:13px;line-height:1.5;color:#667d6c}
+.homeCardIcon{display:grid;place-items:center;width:52px;height:52px;margin-bottom:7px;border-radius:15px;background:#deeee4;color:#23664b;font-size:30px;font-weight:700;line-height:1}
+.homeCard:nth-child(2) .homeCardIcon{background:#e2ebf8;color:#426b9a}
+.homeCard:nth-child(3) .homeCardIcon{background:#efe6fa;color:#7654a2}
+.homeCard:nth-child(4) .homeCardIcon{background:#e1f1f4;color:#317483}
+.homeCard:nth-child(5) .homeCardIcon{background:#f8ecd8;color:#9d6d28}
+.homeCard:nth-child(6) .homeCardIcon{background:#f7e5df;color:#a25d44}
+.homeNote{margin:22px 0 0;font-size:12px;line-height:1.7;color:#65766a}
+@media(max-width:650px){.homeTop{padding:12px 16px}.homeMain{padding:28px 16px 42px}.homeHero{padding:12px 0 26px}.homeHero p{font-size:14px}.homeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#homeDialog .homeCard{min-height:150px;padding:14px;border-radius:16px}#homeDialog .homeCard strong{font-size:16px}#homeDialog .homeCard span:last-child{font-size:12px}.homeCardIcon{width:44px;height:44px;font-size:25px;margin-bottom:3px}}
 #panel.collapsed{display:none}
 #panel:not(.collapsed){position:fixed;top:max(70px,calc(env(safe-area-inset-top) + 50px));max-height:calc(100dvh - 100px - env(safe-area-inset-top));width:min(355px,94vw);right:3vw;z-index:7;box-shadow:var(--air);background:#fffffd}
 #panel:not(.collapsed)~#studio{visibility:hidden}
