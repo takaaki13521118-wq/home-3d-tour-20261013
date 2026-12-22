@@ -1,9 +1,9 @@
-import {photoBatch,photoLimit} from './walk-photos.mjs?v=photo1';
+import {photoBatch,photoLimit} from './walk-photos.mjs?v=iris1';
 import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=photo1';
 import {analyzeFloor,estimate} from './walk-surfaces.mjs?v=plus1';
 import {inspectObjects,recordView} from './walk-media.mjs?v=plus1';
 import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=photo1';
-import {photoViewer,drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=photo1';
+import {photoViewer,drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=iris1';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -81,7 +81,7 @@ async function preparePhotos(list,signal,progress,base){
 
 function solve(files,dim,signal,progress,breaks,photos,previous){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=photo1',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=iris1',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);

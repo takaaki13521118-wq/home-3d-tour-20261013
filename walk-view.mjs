@@ -1,3 +1,4 @@
+import {irisPanel} from './walk-iris.mjs?v=iris1';
 import {panels} from './walk-surfaces.mjs?v=plus1';
 import * as T from 'three';
 import {encodeCloud} from './scan-core.mjs?v=scan1';
@@ -243,7 +244,15 @@ export function photoViewer(el,pano,files,signal){
     b.append(img,'写真 '+(d.index+1));b.onclick=()=>select(d);strip.append(b);
   }
   el('Center').onclick=()=>select(directions[anchor]);
-  el('PanoSave').onclick=()=>sheet.toBlob(b=>download(b,'room-panorama.jpg'),'image/jpeg',.95);
+  el('PanoSave').onclick=()=>{
+    const original=document.createElement('canvas');original.width=width;original.height=height;
+    original.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+    original.toBlob(b=>download(b,'room-panorama.jpg'),'image/jpeg',.95);
+  };
+  irisPanel(el,pano,files,urls,signal,data=>{
+    sheet.getContext('2d').putImageData(new ImageData(data,width,height),0,0);
+    texture.needsUpdate=true;render();
+  },download);
   select(directions[anchor]);
   signal.addEventListener('abort',()=>{
     observer.disconnect();mesh.geometry.dispose();mesh.material.dispose();texture.dispose();renderer.dispose();

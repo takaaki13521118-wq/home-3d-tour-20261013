@@ -79,10 +79,12 @@ export function panorama({cams,points,k1=0,k2=0},frames,width=2048){
       }
     }
   }
-  for(let i=0;i<pixels.length;i+=4)if(!pixels[i+3]){
+  // Capture provenance before drawing the empty grid. Pixel colour cannot identify an unseen direction.
+  const observed=Uint8Array.from(score,w=>Number(w>0));
+  for(let i=0;i<pixels.length;i+=4)if(!observed[i/4]){
     const x=i/4%width,y=Math.floor(i/4/width);
     const line=x%(width/24|0)===0||y%(width/24|0)===0;
     pixels[i]=line?44:20;pixels[i+1]=line?68:40;pixels[i+2]=line?69:43;pixels[i+3]=255;
   }
-  return {width,height,pixels,directions,anchor};
+  return {width,height,pixels,directions,anchor,observed};
 }

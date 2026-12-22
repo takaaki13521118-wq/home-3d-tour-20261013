@@ -1,4 +1,4 @@
-import {panorama,checkSelection} from './walk-photos.mjs?v=photo1';
+import {panorama,checkSelection} from './walk-photos.mjs?v=iris1';
 import {decodeFrames} from './vendor/splat/src/io/frames.js';
 import {runSfM} from './vendor/splat/src/sfm/sfm.js?v=turn1';
 import {clipLinks,prunePoseSpikes} from './walk-core.mjs?v=photo1';
@@ -33,7 +33,7 @@ self.onmessage=async ({data:{files,dim,breaks=[],photos=false,previous=[]}})=>{
     recon.breaks=breaks;
     if(photos){
       const pano=panorama(recon,frames);
-      postMessage({recon,pano},[pano.pixels.buffer]);
+      postMessage({recon,pano},[pano.pixels.buffer,pano.observed.buffer]);
     }else postMessage({recon});
   }catch(e){
     console.warn('Walk reconstruction',e.message);
