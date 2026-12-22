@@ -1,4 +1,4 @@
-import {readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=20261213-rooms';
+import {LIBRARY_SIZE_LIMIT,readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=capacity1';
 export function setupDesignLibrary({getDesign,onLoad,onDownload,onOpen,onClose,notify,getStorage=()=>localStorage}){
  const $=s=>document.querySelector(s),dialog=$('#libraryDialog'),select=$('#librarySelect');
  const status=t=>{$('#libraryStatus').textContent=t;};
@@ -15,7 +15,8 @@ export function setupDesignLibrary({getDesign,onLoad,onDownload,onOpen,onClose,n
   library=readLibrary(getStorage());select.replaceChildren();
   for(const item of library.items){const option=document.createElement('option');option.value=item.id;option.textContent=`${item.design.name||'名前なし'} — ${item.savedAt?new Date(item.savedAt).toLocaleString('ja-JP'):'以前の保存案'}`;select.append(option);}
   select.value=library.items.some(i=>i.id===preferred)?preferred:library.items[0]?.id||'';select.disabled=!library.items.length;
-  $('#libraryCount').textContent=`${library.items.length} / 20件`;details();
+  const used=Math.ceil(JSON.stringify(library).length/LIBRARY_SIZE_LIMIT*100);
+  $('#libraryCount').textContent=`${library.items.length} / 20件 · アプリの保存枠 ${used}%${used>100?'（書き出し・整理が必要）':''}`;details();
  }
  function action(run){try{run();}catch(e){status(e.message||'処理できませんでした。');}}
  $('#saveDesign').onclick=()=>{try{const d=getDesign();if(!d)return;const result=saveToLibrary(getStorage(),d);notify(result.duplicate?'同じ内容の案は保存済みです。':'別の案として端末に追加保存しました。');}catch(e){notify(e.message||'保存できません。モデルを書き出してください。');}};

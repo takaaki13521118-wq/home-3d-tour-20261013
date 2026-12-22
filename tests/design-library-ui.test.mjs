@@ -15,3 +15,15 @@ $('#libraryRestore').onclick();assert.equal($('#libraryName').value,'比較用')
 $('#loadDesign').onclick();const selected=$('#librarySelect').value;storage.setItem(LIBRARY_KEY,JSON.stringify({version:1,items:[],deleted:null}));loaded=null;$('#libraryOpen').onclick();assert.equal(loaded,null);assert.match($('#libraryStatus').textContent,/見つかりません/);
 $('#closeLibrary').onclick();storage.setItem(LIBRARY_KEY,'bad');$('#loadDesign').onclick();assert.equal($('#libraryOpen').disabled,true);assert.match($('#libraryStatus').textContent,/変更していません/);assert.equal(storage.getItem(LIBRARY_KEY),'bad');
 console.log('PASS: library dialog save/list/rename/export/delete/restore/load, stale selection and damaged storage');
+
+// Opening/exporting an old oversized library must remain possible from the UI.
+const polygon=Array.from({length:120},(_,i)=>({x:.5+.4*Math.cos(i*Math.PI/60),y:.5+.4*Math.sin(i*Math.PI/60)}));
+const dense={version:2,name:'容量回復テスト',width:10,depth:8,height:2.6,thickness:.12,roof:'none',wall:'#eeeeee',walls:[{x1:-3,z1:-3,x2:3,z2:3,kind:'wall'}],annotations:Array.from({length:55},(_,i)=>({kind:'room',name:'容量検証'+i,x:.5,y:.5,left:.1,right:.9,top:.1,bottom:.9,polygon:polygon.map(p=>({x:Math.round(p.x*10000)/10000,y:Math.round(p.y*10000)/10000}))}))};
+const recovered={version:1,items:Array.from({length:13},(_,i)=>({id:'recovery'+i,savedAt:i,design:{...dense,name:'復旧案'+i}})),deleted:null};
+const raw=JSON.stringify(recovered);assert.ok(raw.length>2000000);storage.setItem(LIBRARY_KEY,raw);
+$('#loadDesign').onclick();assert.equal($('#librarySelect').children.length,13);assert.match($('#libraryCount').textContent,/整理が必要/);assert.equal($('#libraryExport').disabled,false);
+$('#librarySelect').value='recovery12';$('#librarySelect').onchange();$('#libraryExport').onclick();
+assert.equal(downloaded.name,'復旧案12');assert.equal(storage.getItem(LIBRARY_KEY),raw,'opening and exporting never rewrite existing data');
+model={...model,name:'増やせない案'};$('#saveDesign').onclick();assert.match(notice,/容量/);assert.equal(storage.getItem(LIBRARY_KEY),raw);
+$('#closeLibrary').onclick();
+console.log('PASS: oversized library UI lists all models, shows capacity and exports selected model without changing storage');

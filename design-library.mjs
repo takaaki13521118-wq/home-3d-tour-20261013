@@ -1,6 +1,9 @@
 import {validateDesign} from './house-core.mjs?v=20261213-rooms';
 export const LIBRARY_KEY='home3dSavedDesignsV1';
 export const LIBRARY_LIMIT=20;
+// Application limits in UTF-16 code units, not the browser's storage quota.
+export const LIBRARY_SIZE_LIMIT=2000000;
+const LIBRARY_RECOVERY_LIMIT=8000000;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const blank=()=>({version:1,items:[],deleted:null});
 function entry(v){
@@ -10,7 +13,7 @@ function entry(v){
 export function readLibrary(storage){
  const raw=storage.getItem(LIBRARY_KEY);
  if(raw!==null){
-  if(raw.length>2000000)throw Error('保存一覧が大きすぎます。既存データは変更していません。');
+  if(raw.length>LIBRARY_RECOVERY_LIMIT)throw Error('保存一覧が大きすぎます。既存データは変更していません。');
   let v;try{v=JSON.parse(raw);}catch{throw Error('保存一覧を読み取れません。既存データは変更していません。');}
   if(v?.version!==1||!Array.isArray(v.items)||v.items.length>LIBRARY_LIMIT)throw Error('保存一覧の形式が不正です。');
   const items=v.items.map(entry),deleted=v.deleted?entry(v.deleted):null;
@@ -22,7 +25,11 @@ export function readLibrary(storage){
  try{return {version:1,items:[{id:'legacy',savedAt:0,design:validateDesign(JSON.parse(old))}],deleted:null};}catch{throw Error('以前の保存モデルを読み取れません。既存データは変更していません。');}
 }
 function write(storage,library){
- try{storage.setItem(LIBRARY_KEY,JSON.stringify(library));}catch{throw Error('端末に保存できません。「モデルを書き出す」でファイルに保存してください。');}
+ const raw=JSON.stringify(library),previous=storage.getItem(LIBRARY_KEY);
+ // Older versions could write more than their reader accepted. Permit reads and
+ // shrinking edits so those valid models can be exported and the list repaired.
+ if(raw.length>LIBRARY_SIZE_LIMIT&&raw.length>(previous?.length||0))throw Error('保存一覧の容量が上限に達しました。モデルをファイルに書き出すか、不要な案を整理してください。既存データは変更していません。');
+ try{storage.setItem(LIBRARY_KEY,raw);}catch{throw Error('端末に保存できません。「モデルを書き出す」でファイルに保存してください。');}
  return clone(library);
 }
 export function saveToLibrary(storage,design,{id=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2),now=Date.now()}={}){

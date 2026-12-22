@@ -20,3 +20,36 @@ s.setItem(LIBRARY_KEY,'broken');assert.throws(()=>saveToLibrary(s,base),/変更�
 s.setItem(LIBRARY_KEY,JSON.stringify({version:1,items:[{id:'x',savedAt:0,design:base},{id:'x',savedAt:0,design:base}],deleted:null}));assert.throws(()=>readLibrary(s),/重複/);
 const empty=new MemoryStorage();saveToLibrary(empty,base,{id:'only',now:0});deleteFromLibrary(empty,'only');assert.equal(readLibrary(empty).items.length,0);restoreDeletedDesign(empty);assert.equal(readLibrary(empty).items[0].id,'only');
 console.log('PASS: library migration, multiple model formats, deduplication, rename, deletion recovery, capacity, quota and corrupt-data preservation');
+
+// First coverage of aggregate size: each model is valid and below the file limit,
+// but a set of them can exceed the library's readable/writable envelope.
+const polygon=Array.from({length:120},(_,i)=>({x:.5+.4*Math.cos(i*Math.PI/60),y:.5+.4*Math.sin(i*Math.PI/60)}));
+const dense={...plan,annotations:Array.from({length:55},(_,i)=>({kind:'room',name:'容量検証'+i,x:.5,y:.5,left:.1,right:.9,top:.1,bottom:.9,polygon}))};
+const single=new MemoryStorage();saveToLibrary(single,dense,{id:'dense',now:0});
+const template=readLibrary(single).items[0];assert.ok(JSON.stringify(template.design).length<200000);
+const large=new MemoryStorage();
+const denseItems=Array.from({length:12},(_,i)=>({...template,id:'dense'+i,design:{...template.design,name:'容量検証'+i}}));
+large.setItem(LIBRARY_KEY,JSON.stringify({version:1,items:denseItems,deleted:null}));
+const beforeOversize=large.getItem(LIBRARY_KEY);
+assert.ok(beforeOversize.length<2000000);
+assert.throws(()=>saveToLibrary(large,{...template.design,name:'追加で超過'},{id:'overflow',now:20}),/容量|大きすぎ/);
+assert.equal(large.getItem(LIBRARY_KEY),beforeOversize,'failed save preserves the entire previous library');
+assert.equal(readLibrary(large).items.length,12);
+
+// Recover a valid library written by the old version without discarding its data.
+const oversized={version:1,items:[...denseItems,{...template,id:'old-extra'}],deleted:null};
+large.setItem(LIBRARY_KEY,JSON.stringify(oversized));
+const oversizedRaw=large.getItem(LIBRARY_KEY);assert.ok(oversizedRaw.length>2000000);
+assert.equal(readLibrary(large).items.length,13);
+assert.deepEqual(readLibrary(large).items[12].design,template.design,'previously inaccessible model remains exportable');
+assert.throws(()=>saveToLibrary(large,{...base,name:'new'}),/容量/);
+assert.equal(large.getItem(LIBRARY_KEY),oversizedRaw);
+deleteFromLibrary(large,'old-extra');assert.equal(readLibrary(large).deleted.id,'old-extra');
+assert.equal(readLibrary(large).items.length,12);
+deleteFromLibrary(large,'dense0');assert.ok(large.getItem(LIBRARY_KEY).length<2000000);
+restoreDeletedDesign(large);assert.equal(readLibrary(large).items.length,12);
+saveToLibrary(large,{...base,name:'small'},{id:'small',now:30});assert.equal(readLibrary(large).items.length,13);
+assert.ok(large.getItem(LIBRARY_KEY).length<2000000);
+large.setItem(LIBRARY_KEY,' '.repeat(8000001));assert.throws(()=>readLibrary(large),/大きすぎ/);
+assert.equal(large.getItem(LIBRARY_KEY).length,8000001);
+console.log('PASS: aggregate capacity preflight, unchanged data after rejection, old oversized library recovery and subsequent save');
