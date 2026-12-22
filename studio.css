@@ -206,3 +206,16 @@ body.walkMode #compass{background:#ffffffdf}
 #wkDrafts span{flex:1 1 125px}
 #wkDrafts:empty,#walkDialog p:empty{display:none}
 #wkDownload{display:block;padding:12px;text-align:center;color:#126249}
+#walkDialog #wkPhotoIntro{margin:10px 0;background:#edf5f1}
+#walkDialog #wkPhotoIntro p{margin-bottom:0}
+#wkPhotos,#wkPhotoPlus,#wkSource{width:100%}
+.wkWindow{position:relative;background:#14282b;border-radius:12px}
+#walkDialog #wkLook{height:clamp(190px,36dvh,400px);cursor:grab;touch-action:none}
+#wkLook:active{cursor:grabbing}
+#wkAngle{position:absolute;bottom:9px;left:10px;background:#123b36cf;color:white;border-radius:16px;padding:4px 10px;font:600 13px system-ui;pointer-events:none}
+#walkDialog #wkPanorama p{margin:8px 0 10px;font-size:13px}
+#walkDialog #wkOverview{max-height:25dvh;max-width:100%;width:auto;cursor:crosshair;margin:0 auto}
+#wkShots{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+#walkDialog #wkShots button{font-size:12px;padding:4px;min-width:78px}
+#wkShots img{width:68px;height:46px;border-radius:8px;object-fit:cover;display:block;margin:0 auto 3px}
+#wkSource{display:block;margin-top:8px;border-radius:10px}

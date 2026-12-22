@@ -40,7 +40,7 @@ export const eraseDraft=id=>transact('readwrite',(list,frames)=>{list.delete(id)
 export function saveDraft(data){
   const id=crypto.randomUUID();
   return transact('readwrite',(list,frames)=>{
-    list.add({id,time:Date.now(),count:data.files.length,demo:data.demo,clips:data.breaks.length+1},id);
+    list.add({id,time:Date.now(),count:data.files.length,photos:data.photos,demo:data.demo,clips:data.breaks.length+1},id);
     return frames.add(data,id);
   });
 }

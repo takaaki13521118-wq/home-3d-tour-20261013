@@ -36,7 +36,7 @@ export function inspect(data,prev,w=96,h=72){
     ok<7?'赤い部分も角度を変えて撮りましょう':'前の景色を残しながらゆっくり進んでください';
   return {gray,detail,hint,usable:avg>=40&&avg<=230&&ok>=3&&delta<=53,delta};
 }
-export function mapScan({cams,points,breaks=[]}){
+export function mapScan({cams,points,breaks=[],photos=false}){
   if(cams.length<3||points.length<32)throw Error('共通する特徴が少なすぎます。');
   const down=unit([3,4,5].map(i=>cams.reduce((v,c)=>v+c.R[i],0)));
   const right=unit(cross(down,cams[0].R.slice(6))),front=cross(right,down);
@@ -55,6 +55,10 @@ export function mapScan({cams,points,breaks=[]}){
   const d=q(raw.map(p=>Math.hypot(p.x,p.y,p.z)),.94);
   if(!(d>0))throw Error('奥行きが推定できません。');
   const cloud=raw.filter(p=>Math.hypot(p.x,p.y,p.z)<d*1.6);
+  if(photos){
+    for(const p of poses)p.link=false;
+    return {photos,poses,cloud,d,cell:d/80,rooms:[],zones:[],free:[],walls:[]};
+  }
   const lengths=poses.slice(1).map((p,i)=>Math.hypot(p.x-poses[i].x,p.z-poses[i].z));
   const step=q(lengths,.5);
   poses.forEach((p,i)=>{p.link=!!i&&!breaks.some(k=>k>poses[i-1].i&&k<=p.i)&&p.i-poses[i-1].i<=2&&lengths[i-1]<Math.min(d*.46,Math.max(step*5,d*.04))});

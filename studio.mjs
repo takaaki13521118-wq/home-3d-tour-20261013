@@ -212,7 +212,7 @@ setupScan($,OrbitControls);
 $('#openWalkScan').onclick=async()=>{
  const button=$('#openWalkScan');button.disabled=true;
  try{
-   const {openWalk}=await import('./walk.mjs?v=plus1');
+   const {openWalk}=await import('./walk.mjs?v=photo1');
    if($('#scanDialog').open)openWalk($,OrbitControls);
  }catch(e){$('#scanStatus').textContent='歩き撮りを開けません。通信を確認し、公開サイトから開いてください。';console.warn(e)}
  finally{button.disabled=false}

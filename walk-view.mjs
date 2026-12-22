@@ -183,3 +183,73 @@ export function moveView(session,poses,index){
   const tr=center(a).lerp(center(b),t).applyQuaternion(q).negate().toArray();
   session.view.setCamera({...a,R,t:tr});
 }
+
+// View the same equirectangular projection used for export. Keep unsupported
+// directions visible as a grid and preserve the original shots for comparison.
+export function photoViewer(el,pano,files,signal){
+  const {pixels,width,height,directions,anchor}=pano;
+  const sheet=el('Overview');sheet.width=width;sheet.height=height;
+  sheet.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+  const canvas=el('Look'),src=el('Source'),strip=el('Shots');
+  const renderer=new T.WebGLRenderer({canvas,antialias:true});
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(48,1,.01,10);
+  const texture=new T.CanvasTexture(sheet);texture.colorSpace=T.SRGBColorSpace;
+  const mesh=new T.Mesh(new T.SphereGeometry(1,96,48).scale(-1,1,1),new T.MeshBasicMaterial({map:texture}));
+  scene.add(mesh);
+  let yaw=0,pitch=0,drag=null;
+  const render=()=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    const scale=Math.min(2,devicePixelRatio);
+    if(canvas.width!==Math.floor(w*scale)||canvas.height!==Math.floor(h*scale))renderer.setSize(w*scale,h*scale,false);
+    cam.aspect=w/h;cam.updateProjectionMatrix();
+    cam.lookAt(-Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.sin(yaw)*Math.cos(pitch));
+    renderer.render(scene,cam);
+    const degrees=Math.round(yaw*180/Math.PI);
+    el('Angle').textContent=((degrees%360+360)%360)+'°';
+  };
+  const observer=new ResizeObserver(render);observer.observe(canvas);
+  canvas.onpointerdown=e=>{
+    if(!e.isPrimary)return;
+    canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,yaw,pitch};
+  };
+  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+  canvas.onpointermove=e=>{
+    if(!drag||!e.isPrimary)return;
+    const factor=cam.fov*Math.PI/180/canvas.clientHeight;
+    yaw=drag.yaw+(drag.x-e.clientX)*factor;
+    pitch=T.MathUtils.clamp(drag.pitch+(drag.y-e.clientY)*factor,-1.5,1.5);
+    render();
+  };
+  canvas.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+    e.preventDefault();yaw+=e.key==='ArrowLeft'?-.14:e.key==='ArrowRight'?.14:0;
+    pitch=T.MathUtils.clamp(pitch+(e.key==='ArrowUp'?-.14:e.key==='ArrowDown'?.14:0),-1.5,1.5);render();
+  };
+  sheet.onclick=e=>{
+    const b=sheet.getBoundingClientRect();
+    yaw=((e.clientX-b.left)/b.width-.5)*2*Math.PI;
+    pitch=T.MathUtils.clamp(((e.clientY-b.top)/b.height-.5)*Math.PI,-1.5,1.5);render();
+  };
+  const urls=files.map(f=>URL.createObjectURL(f));
+  function select(d){
+    yaw=d.yaw;pitch=d.pitch;src.src=urls[d.index];src.alt='元の写真 '+(d.index+1);
+    for(const b of strip.children)b.setAttribute('aria-pressed',String(+b.dataset.shot===d.index));
+    render();
+  }
+  for(const d of directions){
+    const b=document.createElement('button'),img=document.createElement('img');
+    b.dataset.shot=d.index;img.alt='';img.src=urls[d.index];img.loading='lazy';
+    b.append(img,'写真 '+(d.index+1));b.onclick=()=>select(d);strip.append(b);
+  }
+  el('Center').onclick=()=>select(directions[anchor]);
+  el('PanoSave').onclick=()=>sheet.toBlob(b=>download(b,'room-panorama.jpg'),'image/jpeg',.95);
+  select(directions[anchor]);
+  signal.addEventListener('abort',()=>{
+    observer.disconnect();mesh.geometry.dispose();mesh.material.dispose();texture.dispose();renderer.dispose();
+    canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointermove=canvas.onkeydown=null;
+    el('Center').onclick=el('PanoSave').onclick=sheet.onclick=null;
+    src.removeAttribute('src');strip.replaceChildren();sheet.width=sheet.height=1;
+    for(const u of urls)URL.revokeObjectURL(u);
+  },{once:true});
+}

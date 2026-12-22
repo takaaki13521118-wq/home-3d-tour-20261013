@@ -63,7 +63,7 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
 #fixBar{scroll-margin-top:128px;font-size:13px;color:#184e41;background:#edf5ef;border-radius:12px;padding:10px;margin:8px 0}
 #fixBar div{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}#fixBar button{padding:6px;min-height:40px;font-size:13px}
 #fixBar [aria-pressed=true],#useShapes{background:#175747;color:white}#fixHint{display:block;margin:6px 0}#fixBar #fixWidth{width:74px;font-size:16px}
-</style><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="stylesheet" href="./studio.css?v=plus1"><link rel="icon" type="image/svg+xml" href="./app-icon.svg"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#153f37"></head><body>
+</style><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="stylesheet" href="./studio.css?v=photo1"><link rel="icon" type="image/svg+xml" href="./app-icon.svg"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#153f37"></head><body>
 <div id="loading">住まいを立体にしています…</div><button id="homeButton" type="button" aria-label="ホームを開く" aria-haspopup="dialog" aria-controls="homeDialog"><img src="./app-icon.svg" alt="" width="44" height="44"></button><dialog id="homeDialog" aria-labelledby="homeTitle"><div class="homeShell"><div class="homeTop"><div class="homeBrand"><span class="brandMark" aria-hidden="true">⌂</span><strong>住まいを歩く</strong></div><button id="closeHome" type="button">家を見る →</button></div><main class="homeMain"><div class="homeHero"><span class="homeEyebrow">3D HOUSE EXPLORER</span><h2 id="homeTitle">ホーム</h2><p>図面から3Dの家を作り、間取りや室内を見て回れます。</p></div><h3 class="homeSectionTitle">機能を選ぶ</h3><div class="homeGrid"><button id="homePlan" type="button" class="homeCard featured"><span class="homeCardIcon" aria-hidden="true">▧</span><strong>3D家生成</strong><span>写真・PDF・CADの図面を取り込む</span></button><button id="homeScan" type="button" class="homeCard" aria-haspopup="dialog" aria-controls="scanDialog"><span class="homeCardIcon" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10V4h6m14 0h6v6M3 22v6h6m14 0h6v-6M7 15l9-7 9 7m-15-2v10h12V13M5 18h22"/></svg></span><strong>家をスキャン</strong><span>歩き撮りで3Dと平面図を作る</span></button><button id="homeBlank" type="button" class="homeCard"><span class="homeCardIcon" aria-hidden="true">⌂</span><strong>図面なしで作る</strong><span>広さや部屋数から家を作成</span></button><button id="homeView" type="button" class="homeCard"><span class="homeCardIcon" aria-hidden="true">▦</span><strong>立体間取りを見る</strong><span>壁や部屋のつながりを確認</span></button><button id="homeWalk" type="button" class="homeCard"><span class="homeCardIcon" aria-hidden="true">◎</span><strong>室内を歩く</strong><span>部屋に入り、視点を動かす</span></button><button id="homeSaved" type="button" class="homeCard"><span class="homeCardIcon" aria-hidden="true">▤</span><strong>保存した家</strong><span>保存した案を開く・管理する</span></button><button id="homeShare" type="button" class="homeCard"><span class="homeCardIcon" aria-hidden="true">↗</span><strong>家族に共有</strong><span>家のURLを送る</span></button></div><p class="homeNote">図面から生成する3Dは概略です。壁・出入口・実寸を原図と照合してください。</p></main></div></dialog><header><small>3D HOUSE EXPLORER</small><h1>住まいを歩く</h1><p>図面からモデルルームを作成</p></header><div class="north" id="compass">↑ 北</div><button id="shareQuick" class="quickShare">LINEで共有</button><button id="togglePanel" aria-controls="panel" aria-expanded="true">メニュー</button>
 <aside class="panel" id="panel"><button id="floorPlanToggle" hidden aria-pressed="false">床に原図を表示</button><button id="editCurrentPlan" class="download" disabled>表示中の3Dの壁を編集</button><button id="passWalls" aria-pressed="false" hidden>壁通り抜け：OFF</button><button id="openPlanImport" class="download">図面から3Dを作る</button><p class="note">PDF・画像・DXF・DWG・JWWから概略3Dを作成</p><details id="editor"><summary>＋ 別の家を作る・編集</summary><form id="designForm"><p class="note">平屋の概略イメージを作成します。図面を使う場合は「図面から3Dを作る」を選んでください。</p><label>家の名前<input id="designName" value="新しい家" maxlength="40"></label><div class="grid"><label>幅 m<input id="houseWidth" type="number" min="7" max="18" step=".1" value="10" required></label><label>奥行 m<input id="houseDepth" type="number" min="7" max="16" step=".1" value="9" required></label></div><label>天井高 m<input id="houseHeight" type="number" min="2.2" max="3.5" step=".1" value="2.6" required></label><div class="grid"><label>間取り<select id="bedrooms"><option value="1">1LDK</option><option value="2" selected>2LDK</option><option value="3">3LDK</option></select></label><label>個室の位置<select id="roomSide"><option value="north">北側</option><option value="south">南側</option></select></label></div><label>個室エリアの奥行き割合<input id="roomRatio" type="range" min=".35" max=".55" step=".01" value=".45"></label><label>屋根<select id="roofType"><option value="shed">片流れ</option><option value="flat">陸屋根</option></select></label><div class="grid"><label>外壁<input id="wallColor" type="color" value="#78815b"></label><label>屋根色<input id="roofColor" type="color" value="#b97d50"></label></div><button type="submit" class="download">この条件で3Dを作る</button></form><p id="designState" role="status">現在は最初の家を表示しています。</p><div class="grid"><button id="undoDesign" disabled>↶ 元に戻す</button><button id="redoDesign" disabled>↷ やり直す</button></div><div id="areaSummary"></div><div class="grid section"><button id="saveDesign" disabled>案を追加保存</button><button id="loadDesign">保存した案の一覧</button><button id="exportDesign" disabled>モデルを書き出す</button><label class="fileButton">モデルを読込<input id="importDesign" type="file" accept=".json,application/json"></label></div><button id="sampleOne" type="button">見本 A</button><button id="sampleTwo" type="button">見本 B</button><button id="originalHouse" class="download">最初の家に戻る</button></details>
 <label class="speed">歩く速さの設定値 <output id="walkSpeedValue" for="walkSpeed">1.6 m/秒</output><input id="walkSpeed" type="range" min=".6" max="3" step=".2" value="1.6"></label><p class="note">十字キーを押し続けると、設定値より速く進みます。</p>
@@ -87,7 +87,7 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
   <div class="scanHead"><h2 id="scanTitle">家をスキャン</h2><button id="scanClose" type="button">ホームへ戻る</button></div>
   <div class="scanBody">
     <div id="scanIntro">
-      <button id="openWalkScan" type="button" aria-haspopup="dialog" class="scanPrimary"><span>歩いて360°スキャン <small>試験版</small></span><span>動画から3D・経路・平面図を作る　→</span></button>
+      <button id="openWalkScan" type="button" aria-haspopup="dialog" class="scanPrimary"><span>歩いて360°スキャン <small>試験版</small></span><span>写真からパノラマ・動画から3Dを作る　→</span></button>
       <h3>かんたんスキャン</h3>
       <div class="scanGuide">
         <svg viewBox="0 0 320 126" aria-hidden="true" fill="none" stroke="#24574a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
@@ -151,6 +151,11 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
     <p>スマホの通常カメラを水平に保ち、同じ家具や壁を少しずつ違う位置から撮ります。出入口では両側の壁を映し、録画を続けて隣の部屋へ。足元にもご注意ください。</p>
    </div>
    <div class="scanButtons"><button class="main" id="wkStart">撮影を始める</button><button id="wkMovie">動画を選ぶ（複数可）</button></div>
+   <div class="wkPanel" id="wkPhotoIntro">
+    <button id="wkPhotos" class="main">写真をまとめて選ぶ</button>
+    <input id="wkImages" type="file" multiple accept="image/*" hidden>
+    <p>写真3〜30枚からパノラマと3Dを作ります。同じ部屋で少しずつ位置を変え、隣の写真と半分以上重ねてください。順番は自由です。縦横・倍率はそろえてください。</p>
+   </div>
    <div id="wkDrafts"></div>
    <p><b>2階建てを撮るとき</b>　上下の平らな床と階段の段が一続きに映る動画を用意してください。胸の高さで少し下向きに固定し、階段では画面を見ず、手すりを使ってください。安全に撮れないときは階ごとに撮影してください。</p>
    <input id="wkFile" multiple type="file" accept="video/*" hidden>
@@ -173,6 +178,15 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
   <button id="wkCancel" hidden>中止する</button>
   <div id="wkResult" hidden>
    <div class="wkTabs"><button id="wk3D">3D点群</button><button id="wk2D">平面図</button><button id="wkGS">高画質3D</button></div>
+   <section id="wkPanorama" hidden>
+    <div class="wkWindow"><canvas id="wkLook" tabindex="0" aria-label="パノラマ。ドラッグか矢印キーで見回す"></canvas><span id="wkAngle"></span></div>
+    <p>ドラッグで見回す ／ 下の全景をタップして方向を選ぶ</p>
+    <canvas id="wkOverview" aria-label="パノラマ全景"></canvas>
+    <p>暗い格子は未確認です。写真を推定方向に重ねたため、近くの物や継ぎ目にずれが生じることがあります。</p>
+    <div class="scanButtons"><button id="wkCenter">正面に戻す</button><button id="wkPanoSave">全景を保存（JPEG）</button></div>
+    <div id="wkShots" aria-label="写真の方向を見る"></div>
+    <details id="wkOriginal"><summary>選んだ元の写真を確認</summary><img id="wkSource" alt=""></details>
+   </section>
    <p id="wkConnection" hidden></p>
    <div id="wkLevels" role="group" aria-label="階を切り替え" hidden></div>
    <div id="wkSpaces" aria-label="推定した部屋の移動"></div><section id="wkCloud"><canvas aria-label="立体点群とオレンジ色の撮影経路"></canvas><p id="wkLegend">ドラッグで回転、ピンチで拡大。オレンジの線は撮影経路です。</p><button id="wkShell" aria-pressed="false">壁・床・天井を立体化</button> <button id="wkPly">点群を保存（PLY）</button><p id="wkSurfaceNote" hidden>撮影範囲から推定した面です。天井は下から見えます。家具も壁になる場合があります。点群の保存に推定面は含みません。</p></section>
@@ -194,7 +208,9 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
     <strong>続きを撮る・保存する</strong>
     <p id="wkBudget"></p>
     <div class="scanButtons"><button id="wkAdd" class="main">追加撮影</button><button id="wkAppend">動画を追加</button></div>
-    <input type="file" id="wkExtra" multiple accept="video/*" hidden>
+    <input type="file" id="wkNewPhotos" multiple accept="image/*" hidden>
+    <button id="wkPhotoPlus" hidden>写真を追加</button>
+    <input type="file" id="wkExtra"  multiple accept="video/*" hidden>
     <button id="wkSave">下書きを保存</button>
     <p id="wkSaved" role="status"></p>
     <p>静止画をこのブラウザだけに保存します。再開時に再解析します。高画質3Dの学習結果は含みません。サイトデータを消すと下書きも消えます。</p>
@@ -232,5 +248,5 @@ if(new URLSearchParams(location.search).has('classic')){
  document.querySelector('#sampleOne').remove();
  document.querySelector('#sampleTwo').remove();
  await import('./main.js?v=20261213-rooms');
-}else await import('./studio.mjs?v=plus1');
+}else await import('./studio.mjs?v=photo1');
 </script></body></html>
