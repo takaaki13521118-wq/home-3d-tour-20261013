@@ -24,12 +24,17 @@ function transact(mode,action){
     request.onerror=()=>reject(request.error);
     request.onsuccess=()=>{
       const db=request.result;
+      let tx;
       try{
-        const tx=db.transaction(['list','frames'],mode);
+        tx=db.transaction(['list','frames'],mode);
         tx.onabort=()=>reject(tx.error);
         const result=action(tx.objectStore('list'),tx.objectStore('frames'));
         tx.oncomplete=()=>resolve(result?.result);
-      }catch(e){reject(e)}
+      }catch(e){
+        // A synchronous clone/quota error does not automatically abort queued writes.
+        try{tx?.abort()}catch{}
+        reject(e);
+      }
       finally{db.close()}
     };
   });
@@ -37,7 +42,8 @@ function transact(mode,action){
 export const drafts=()=>transact('readonly',list=>list.getAll());
 export const readDraft=id=>transact('readonly',(_,frames)=>frames.get(id));
 export const eraseDraft=id=>transact('readwrite',(list,frames)=>{list.delete(id);frames.delete(id)});
-export function saveDraft(data){
+export async function saveDraft(data){
+  data=structuredClone(data);
   const id=crypto.randomUUID();
   return transact('readwrite',(list,frames)=>{
     list.add({id,time:Date.now(),count:data.files.length,photos:data.photos,demo:data.demo,clips:data.breaks.length+1},id);

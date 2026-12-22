@@ -1,5 +1,5 @@
 import {photoBatch,photoLimit} from './walk-photos.mjs?v=iris2';
-import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=photo1';
+import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=draft2';
 import {analyzeFloor,estimate} from './walk-surfaces.mjs?v=plus1';
 import {inspectObjects,recordView} from './walk-media.mjs?v=plus1';
 import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=photo1';
