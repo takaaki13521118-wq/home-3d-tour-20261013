@@ -1,5 +1,5 @@
-import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=levels1';
-import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=levels1';
+import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=levels2';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=levels2';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -52,7 +52,7 @@ export async function exampleFrames(signal){
 
 function solve(files,dim,signal,progress,breaks){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=levels1',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=levels2',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -204,7 +204,7 @@ export function openWalk($,OrbitControls){
     status((trial?'レンズ候補 '+trial+'/'+passes+' ・ ':'')+(stages[stage]||stage)+(total?'　'+done+' / '+total:''));
   }
   async function stairDemo(signal){
-    const {renderStairs}=await import('./walk-example.mjs?v=levels1');
+    const {renderStairs}=await import('./walk-example.mjs?v=levels2');
     const files=[],g=surface(384,248),pixels=g.createImageData(384,248);
     for(const {frame} of renderStairs({rooms:true,count:85,pitch:.04})){
       signal.throwIfAborted();
@@ -275,7 +275,7 @@ export function openWalk($,OrbitControls){
       if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
     }
     function pick(key){
-      active=key;chosen=null;
+      active=key;chosen=null;el('Shell').disabled=key==='stairs';
       if(typeof key==='number')floor=levels[key-1];
       for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.level===String(key)));
       const roomList=visibleRooms(floor);

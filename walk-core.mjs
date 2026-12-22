@@ -1,4 +1,4 @@
-import {detectLevels} from './walk-levels.mjs?v=levels1';
+import {detectLevels} from './walk-levels.mjs?v=levels2';
 // Relative coordinates only. SfM cameras use x right, y down, z forward.
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -62,7 +62,7 @@ export function mapScan({cams,points,breaks=[]}){
   if(!split?.stairs)return projectFloor(poses,cloud,cams,d,!!split?.uncertain);
   const levels=split.indices.map((ids,k)=>{
     const local=ids.map((n,j)=>({...split.poses[n],link:split.poses[n].link&&ids[j-1]===n-1}));
-    const layer=projectFloor(local,split.layers[k],ids.map(n=>cams[n]),d);
+    const layer=projectFloor(local,split.layers[k],ids.map(n=>cams[n]),d,false,split.rise);
     layer.level=k+1;
     return layer;
   });
@@ -73,7 +73,7 @@ export function mapScan({cams,points,breaks=[]}){
   return {poses:split.poses,cloud:split.cloud,levels,stairs,d,rise:split.rise,
     zones:levels.flatMap(l=>l.zones),rooms:levels.flatMap(l=>l.rooms)};
 }
-function projectFloor(poses,cloud,cams,d,uncertain=false){
+function projectFloor(poses,cloud,cams,d,uncertain=false,rise=0){
   const floor=q(cloud.map(p=>p.y),.07),ceil=q(cloud.map(p=>p.y),.95);
   // Camera height range stays local even when the overall route gets longer.
   const cell=Math.max(d/160,Math.min(d/40,(ceil-floor)/17)),grid=new Map();
@@ -127,7 +127,10 @@ function projectFloor(poses,cloud,cams,d,uncertain=false){
     });
   }
   const walls=cells.filter(b=>b.wall);
-  const zones=uncertain?[]:detectPassages(poses,walls.filter(b=>b.vertical),cell);
+  // Require actual wall returns near camera height. Distant side walls and
+  // stair edges below the viewer must not form a doorway at the landing.
+  const jambs=walls.filter(b=>b.vertical&&(!rise||b.hi>qEye-.12*rise&&b.lo<qEye+.12*rise));
+  const zones=uncertain?[]:detectPassages(poses,jambs,cell,rise);
   const rooms=roomGraph(poses,zones,cell);
   return {poses,cloud,cell,walls,uncertain,free:[...grid.values()].filter(b=>b.free&&!b.wall),zones,rooms,d};
 }
@@ -135,7 +138,7 @@ function projectFloor(poses,cloud,cams,d,uncertain=false){
 // Sweep the normal to allow oblique entries. Score whole wall spans rather
 // than requiring the camera to be centred between the two jambs.
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-export function detectPassages(poses,walls,cell){
+export function detectPassages(poses,walls,cell,rise=0){
   const ranked=[];
   const sparse=walls.length<3&&walls.every(w=>w.hits==null);
   for(let i=2;i+2<poses.length;i++){
@@ -167,6 +170,7 @@ export function detectPassages(poses,walls,cell){
         support+=1-depth*.58;
       }
       const [l,r]=bins.map(side=>Math.min(...side));
+      if(rise&&(l+r)*cell>.52*rise)continue;
       if(l+r>11||!sparse&&bins.some(side=>side.size<3))continue;
       // A continuous narrow corridor is not a succession of doors.
       const clear=w=>nearby.every(t=>dist(w,t)>cell*Math.max(2,Math.min(4,(l+r)*.48)));

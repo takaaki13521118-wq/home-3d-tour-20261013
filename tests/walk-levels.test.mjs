@@ -48,3 +48,15 @@ for(const options of [{rooms:true,count:85,pitch:.04},{down:true,pitch:.55},{lif
   }
   console.log(options.down?'down':'up',scaled,stair.start,stair.end);
 }
+
+// Two landings at identical x,z cannot share a room, even with a return
+// recorded in the same file. An interruption never creates a synthetic flight.
+const stacked=route.map(p=>({...p,z:p.i<=30?p.z:7.2-(p.i-30)*.72}));
+const upstairs=detectLevels(stacked,samples);
+assert.deepEqual(upstairs.indices.map(ids=>ids.includes(0)),[true,false]);
+assert.deepEqual(upstairs.indices.map(ids=>ids.includes(40)),[false,true]);
+const {readFileSync}=await import('node:fs');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+for(const id of ['wkLevels','wkConnection','wkLegend','wkStairDemo']){
+  assert.equal(html.split('id="'+id+'"').length,2);
+}

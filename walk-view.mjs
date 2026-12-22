@@ -103,7 +103,8 @@ export function drawCloud(canvas,map,OrbitControls){
   for(const v of path)bounds.expandByPoint(v);
   const center=bounds.getCenter(new T.Vector3());
   const radius=bounds.getSize(new T.Vector3()).length()/2;
-  let selected=null,first=true,frame=center,reach=radius;
+  const whole=cloud.map(vec).concat(path);
+  let selected=null,first=true,frame=center,reach=radius,visible=whole;
   function select(key){
     if(!levels||mode===key)return;
     mode=key;visibility();
@@ -112,7 +113,8 @@ export function drawCloud(canvas,map,OrbitControls){
     const route=floor?.poses||stairs.flatMap(s=>s.path);
     const ids=new Set(points);
     geo.setIndex(mode==='all'?null:cloud.flatMap((p,i)=>ids.has(p)?[i]:[]));
-    const box=mode==='all'?bounds:new T.Box3().setFromPoints([...points,...route].map(vec));
+    visible=mode==='all'?whole:[...points,...route].map(vec);
+    const box=mode==='all'?bounds:new T.Box3().setFromPoints(visible);
     frame=box.getCenter(new T.Vector3());reach=box.getSize(new T.Vector3()).length()/2;
     focus(null);
   }
@@ -121,8 +123,20 @@ export function drawCloud(canvas,map,OrbitControls){
     const p=room?.focus;
     controls.target.copy(p?new T.Vector3(p.x/d,p.y/d,p.z/d):frame);
     const distance=p?Math.max(cell/d*20,.13):reach;
-    const fit=1.065*distance/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
-    cam.position.copy(controls.target).addScaledVector((levels?new T.Vector3(1,.54,.45):new T.Vector3(.22,1.3,1)).normalize(),fit);
+    const fov=cam.fov*Math.PI/360;
+    let fit=1.065*distance/Math.sin(fov)/Math.min(1,cam.aspect);
+    const dir=(levels?new T.Vector3(1,.36,.22):new T.Vector3(.22,1.3,1)).normalize();
+    if(levels&&!p){
+      const right=new T.Vector3().crossVectors(cam.up,dir).normalize();
+      const up=new T.Vector3().crossVectors(dir,right),v=new T.Vector3();
+      fit=.04;
+      for(const point of visible){
+        v.subVectors(point,frame);
+        const size=Math.max(Math.abs(v.dot(right))/cam.aspect,Math.abs(v.dot(up)));
+        fit=Math.max(fit,v.dot(dir)+size*1.13/Math.tan(fov));
+      }
+    }
+    cam.position.copy(controls.target).addScaledVector(dir,fit);
     controls.update();paint();
   }
   const paint=()=>renderer.render(scene,cam),resize=()=>{
