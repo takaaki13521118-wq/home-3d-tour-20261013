@@ -61,3 +61,18 @@ export function drawCloud(canvas,{cloud,poses,d},OrbitControls){
   return {save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
     dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry.dispose();o.material.dispose()});renderer.dispose()}};
 }
+
+// Interpolate camera centres and rotation, never across an untracked passage.
+export function moveView(session,poses,index){
+  const cameras=session.trainer.camMeta,i=Math.floor(index),t=index-i;
+  const a=cameras[i],b=cameras[i+1];
+  if(!t||!b||!poses[i+1]?.link){session.view.lookThrough(Math.round(index));return}
+  const rot=r=>new T.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1);
+  const qa=new T.Quaternion().setFromRotationMatrix(rot(a.R));
+  const qb=new T.Quaternion().setFromRotationMatrix(rot(b.R));
+  const center=c=>new T.Vector3(...c.t).negate().applyMatrix4(rot(c.R).transpose());
+  const q=qa.slerp(qb,t);
+  const R=new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)).transpose().toArray();
+  const tr=center(a).lerp(center(b),t).applyQuaternion(q).negate().toArray();
+  session.view.setCamera({...a,R,t:tr});
+}

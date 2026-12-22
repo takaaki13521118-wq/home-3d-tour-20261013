@@ -1,5 +1,5 @@
-import {frameCount,heading,sector,inspect,mapScan} from './walk-core.mjs?v=walk1';
-import {drawCloud,drawPlan,download} from './walk-view.mjs?v=walk1';
+import {frameCount,heading,sector,inspect,mapScan} from './walk-core.mjs?v=walk2';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=walk2';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -51,7 +51,7 @@ export async function exampleFrames(signal){
 
 function solve(files,dim,signal,progress){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=walk1',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=walk2',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -84,8 +84,8 @@ export function openWalk($,OrbitControls){
   }
   function reset(msg=''){
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;
-    for(const id of ['Png','Ply','Train','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
-    el('Screen').replaceChildren();el('File').value='';page('Intro');status(msg);
+    for(const id of ['Png','Ply','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    el('Screen').replaceChildren();el('Links').replaceChildren();el('File').value='';page('Intro');status(msg);
     if(msg)el('Status').scrollIntoView({block:'nearest'});
   }
   const visibility=()=>{
@@ -177,10 +177,10 @@ export function openWalk($,OrbitControls){
     }
     return files;
   }
-  function progress({stage,done,total}){
+  function progress({stage,done,total,trial,passes}){
     const bar=$('#wkBusy progress');
     if(total){bar.max=total;bar.value=done}else bar.removeAttribute('value');
-    status((stages[stage]||stage)+(total?'　'+done+' / '+total:''));
+    status((trial?'レンズ候補 '+trial+'/'+passes+' ・ ':'')+(stages[stage]||stage)+(total?'　'+done+' / '+total:''));
   }
   async function run(mode,file){
     reset();task=new AbortController();const {signal}=task;
@@ -225,19 +225,38 @@ export function openWalk($,OrbitControls){
       cloud=drawCloud($('#wkCloud canvas'),map,OrbitControls);
       el('Ply').onclick=()=>cloud.save();
     }catch{tab('2D');el('3D').disabled=true;status('3D表示が使えないため平面図を表示します。')}
-    const train=el('Train'),info=el('TrainInfo'),seek=el('Seek'),save=el('Export');
-    seek.hidden=save.hidden=true;save.disabled=false;train.disabled=false;train.hidden=!navigator.gpu;
+    let viewIndex=0;
+    zones.forEach(({via},i)=>{
+      const button=document.createElement('button');
+      button.textContent='接続候補 '+(i+1)+' を高画質3Dで確認';
+      button.onclick=()=>{
+        viewIndex=poses.indexOf(via);tab('GS');
+        if(gs?.trainer){seek.value=viewIndex;moveView(gs,poses,viewIndex)}
+      };
+      if(navigator.gpu)el('Links').append(button);
+    });
+    const train=el('Train'),more=el('More'),info=el('TrainInfo'),seek=el('Seek'),save=el('Export');
+    seek.hidden=save.hidden=more.hidden=true;save.disabled=more.disabled=false;train.disabled=false;train.hidden=!navigator.gpu;
     train.textContent='Gaussian Splattingを開始';
     info.textContent=navigator.gpu?'複数の視点を使って質感を再現します。端末が熱くなることがあります。学習中は画面を開いてください。':
       'このブラウザではWebGPUが使えません。高画質化にはWebGPU対応環境が必要です。';
     let goal=3600;
+    function complete(){
+      if(!gs?.trainer)return;
+      train.hidden=true;more.hidden=save.hidden=false;
+      info.textContent='学習完了 ・ '+gs.trainer.n.toLocaleString()+'点。スライダーで撮影位置の間も見られます。';
+      gs.view.renderNow();
+    }
+    more.onclick=()=>{
+      if(!gs?.trainer||gs.training||gs.trainer.iter<goal)return;
+      goal=gs.continueFor(2000);train.textContent='一時停止';train.hidden=false;more.hidden=save.hidden=true;
+      info.textContent='追加学習中…';
+    };
     train.onclick=async()=>{
       if(gs){
-        if(gs.training){gs.pause();train.textContent='再開する';save.hidden=false}
-        else{
-          if(gs.trainer.iter>=goal)goal=gs.continueFor(2000);else gs.start();
-          train.textContent='一時停止';save.hidden=true;
-        }
+        if(gs.trainer.iter>=goal){gs.pause();complete();return}
+        if(gs.training){gs.pause();train.textContent='再開する';save.hidden=false;info.textContent='一時停止中 ・ '+gs.trainer.iter+' / '+goal}
+        else{gs.start();train.textContent='一時停止';save.hidden=true;info.textContent='学習を再開しました。'}
         return;
       }
       let session;
@@ -249,27 +268,35 @@ export function openWalk($,OrbitControls){
         const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
         signal.throwIfAborted();
         if(frames.length!==files.length)throw Error('frame mismatch');
-        session=createSession({lowMem:true,maxIters:goal,maxViewW:640,maxViewH:640,initTarget:16000,holdout:false,maskTraining:false,
+        session=createSession({lowMem:true,fenceRing:2,gpuChunkMs:120,maxIters:goal,maxViewW:640,maxViewH:640,initTarget:16000,holdout:false,maskTraining:false,
           trainer:{maxSplats:64000,entriesCap:1600000,shDeg:1}});
         session.useFrames(frames);session.useReconstruction(structuredClone(recon));undistortFrames(frames,session.recon);
         await session.seed();signal.throwIfAborted();
         const canvas=document.createElement('canvas'),cams=session.trainer.camMeta;
         canvas.width=cams[0].w;canvas.height=cams[0].h;el('Screen').replaceChildren(canvas);
-        session.view.attach(canvas);session.view.lookThrough(0);
-        seek.max=cams.length-1;seek.min=seek.value=0;seek.hidden=false;
-        seek.oninput=()=>session.view.lookThrough(+seek.value);
+        session.view.attach(canvas);session.view.lookThrough(viewIndex);
+        seek.max=cams.length-1;seek.min=0;seek.value=viewIndex;seek.hidden=false;
+        seek.oninput=()=>moveView(session,poses,+seek.value);
+        session.on('log',message=>{
+          if(gs!==session)return;
+          if(message.startsWith('training complete'))complete();
+          if(message.startsWith('frame loop:')){
+            session.pause();train.textContent='再開する';save.hidden=false;
+            info.textContent='GPU処理を一時停止しました。再開するか、現在の状態を保存できます。';
+          }
+        });
         session.on('metrics',({iter,splats})=>{
-          if(gs===session)info.textContent='学習 '+iter+' / '+goal+' ・ '+splats.toLocaleString()+'点。スライダーで視点を移動できます。';
+          if(gs===session&&session.training)info.textContent='学習 '+iter+' / '+goal+' ・ '+splats.toLocaleString()+'点。スライダーで視点を移動できます。';
         });
         session.on('event',({kind})=>{
           if(gs!==session)return;
-          if(kind==='train-complete'){train.textContent='さらに学習する';save.hidden=false}
+          if(kind==='train-complete'&&!session.training)complete();
           if(kind==='device-lost'){
-            gs=null;session.dispose();seek.hidden=save.hidden=true;el('Screen').replaceChildren();
+            gs=null;session.dispose();seek.hidden=save.hidden=more.hidden=true;train.hidden=false;el('Screen').replaceChildren();
             train.textContent='もう一度試す';info.textContent='GPUの処理が停止しました。点群と平面図は引き続き使えます。';
           }
         });
-        gs=session;train.disabled=false;train.textContent='一時停止';session.start();
+        gs=session;train.disabled=false;train.textContent='一時停止';info.textContent='学習中… スライダーで視点を移動できます。';session.start();
         if(document.hidden||el('Splat').hidden)train.click();
       }catch(e){
         session?.dispose();
@@ -281,11 +308,11 @@ export function openWalk($,OrbitControls){
     save.onclick=async()=>{
       const session=gs;
       try{
-        save.disabled=train.disabled=true;
+        save.disabled=more.disabled=train.disabled=true;
         const blob=await session.exportPlyBlob();
         if(gs===session)download(blob,'walk-gaussian.ply');
       }catch{if(gs===session)info.textContent='保存できませんでした。'}
-      finally{if(!signal.aborted)save.disabled=train.disabled=false}
+      finally{if(!signal.aborted)save.disabled=more.disabled=train.disabled=false}
     };
   }
 }

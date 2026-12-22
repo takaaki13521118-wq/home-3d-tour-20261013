@@ -174,3 +174,7 @@ body.walkMode #compass{background:#ffffffdf}
 #walkDialog #wkScreen canvas{max-height:45dvh;object-fit:contain;background:#112721}
 #walkDialog #wkSeek{min-height:36px}
 @media(max-width:360px){#walkDialog button{font-size:12px;padding:6px}#walkDialog .scanHead h2{font-size:15px}}
+
+#wkMore{width:100%;margin-top:10px}
+#wkLinks{display:flex;flex-wrap:wrap;gap:6px}
+#wkGuide{font-variant-numeric:tabular-nums}
