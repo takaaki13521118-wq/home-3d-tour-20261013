@@ -30,7 +30,7 @@ const $=s=>{if(!elements.has(s))elements.set(s,new Element());return elements.ge
 const modes=['outside','cut','inside'].map(mode=>Object.assign(new Element(),{dataset:{mode}}));
 const pads=['w','a','s','d'].map(key=>Object.assign(new Element(),{dataset:{key}}));
 const events={},stored=new Map();
-globalThis.document={querySelector:$,querySelectorAll:s=>s==='[data-mode]'?modes:s==='[data-key]'?pads:s==='[data-room]'?$('.room').children:[],createElement:()=>new Element(),body:{prepend(){},classList:{toggle(){}}},addEventListener(){}};
+globalThis.document={querySelector:$,querySelectorAll:s=>s==='[data-mode]'?modes:s==='[data-key]'?pads:s==='[data-room]'?$('.room').children:s==='dialog[open]'?[...elements.entries()].filter(([key,el])=>key.endsWith('Dialog')&&el.open).map(([,el])=>el):[],createElement:()=>new Element(),body:{prepend(){},classList:{toggle(){}}},addEventListener(){}};
 globalThis.window={addEventListener:(n,f)=>events[n]=f,history:{replaceState(_a,_b,url){location.href=new URL(url,location.href).href;location.hash=new URL(location.href).hash;}}};
 globalThis.location={href:'https://example.test/',hash:'',pathname:'/',search:'',protocol:'https:'};
 globalThis.localStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)};
@@ -82,6 +82,61 @@ try {
  $('#tour').click();
  assert.equal(app.mode,'inside');
  assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+
+ // Rotation must use the same portrait field of view as entering a room there.
+ const rotatedPosition=app.camera.position.toArray(),rotatedLook=app.camera.quaternion.toArray();
+ globalThis.innerWidth=390;globalThis.innerHeight=744;events.resize();
+ assert.equal(app.camera.fov,83);
+ assert.deepEqual(app.camera.position.toArray(),rotatedPosition);
+ assert.deepEqual(app.camera.quaternion.toArray(),rotatedLook);
+ globalThis.innerWidth=1000;globalThis.innerHeight=700;events.resize();
+ assert.equal(app.camera.fov,68);
+ assert.deepEqual(app.camera.position.toArray(),rotatedPosition);
+ assert.deepEqual(app.camera.quaternion.toArray(),rotatedLook);
+ // Uncommon interruption: a held movement key must stop when opening settings.
+ const pausedPosition=app.camera.position.toArray();
+ app.keys.add('w');
+ $('#togglePanel').click();
+ app.animate(app.prev+50);
+ assert.deepEqual(app.camera.position.toArray(),pausedPosition,'opening the menu must stop held movement');
+ const keyDown=(repeat=false)=>events.keydown({key:'w',repeat,target:{matches:()=>false},preventDefault(){}});
+ const pointer={pointerId:1,preventDefault(){}};
+ keyDown();pads[0].onpointerdown(pointer);
+ assert.equal(app.keys.size,0,'keys behind an open menu are ignored');
+ assert.equal(app.padHeld.size,0,'touch controls behind an open menu are ignored');
+ $('#togglePanel').click();
+ app.animate(app.prev+50);
+ assert.deepEqual(app.camera.position.toArray(),pausedPosition,'closing the menu must not resume stale movement');
+ keyDown(true);app.animate(app.prev+50);
+ assert.deepEqual(app.camera.position.toArray(),pausedPosition,'a held key repeat is not a fresh press after interruption');
+ keyDown();app.animate(app.prev+50);events.keyup({key:'w'});
+ assert.notDeepEqual(app.camera.position.toArray(),pausedPosition,'fresh movement works after closing settings');
+ app.enter('planWalk');
+ pads[0].onpointerdown(pointer);
+ assert.equal(app.padHeld.size,1);
+ $('#togglePanel').click();$('#togglePanel').click();
+ const afterCancel=app.camera.position.toArray();
+ pads[0].onpointerup(pointer);
+ assert.deepEqual(app.camera.position.toArray(),afterCancel,'releasing an interrupted touch must not trigger a short-step tap');
+ pads[0].onpointerdown({...pointer,pointerId:2});
+ assert.equal(app.padHeld.size,1,'a new finger can start after the previous gesture was reset');
+ events.blur();pads[0].onpointerup({...pointer,pointerId:2});
+ assert.deepEqual(app.camera.position.toArray(),afterCancel,'returning from app switch must not trigger a delayed tap');
+ // A dialog owned by a different feature must also suspend the house viewer.
+ app.keys.add('w');$('#scanDialog').showModal();
+ assert.equal(app.planDialogOpen,false,'scan does not depend on the plan importer flag');
+ app.animate(app.prev+50);keyDown();
+ assert.equal(app.keys.size,0);
+ assert.equal(app.orbit.enabled,false);
+ assert.deepEqual(app.camera.position.toArray(),afterCancel);
+ $('#scanClose').click();app.animate(app.prev+50);
+ assert.deepEqual(app.camera.position.toArray(),afterCancel);
+ // Closing a lower dialog must not enable controls under the remaining dialog.
+ $('#homeButton').click();$('#homeScan').click();$('#homeDialog').close();
+ keyDown();app.animate(app.prev+50);
+ assert.equal(app.keys.size,0);assert.equal(app.orbit.enabled,false);
+ $('#scanClose').click();
+
 
  // Room navigation pauses held input, uses the current model, and refuses wall targets.
  app.keys.add('w');
