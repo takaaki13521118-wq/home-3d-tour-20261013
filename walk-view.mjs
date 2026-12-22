@@ -6,13 +6,13 @@ export function download(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms},chosen=null){
-  const g=canvas.getContext('2d'),all=cloud.concat(poses);
+export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms,level},chosen=null,building=null){
+  const g=canvas.getContext('2d'),all=building?.levels?building.cloud.concat(building.poses):cloud.concat(poses);
   const bounds=k=>all.reduce(([l,h],v)=>[Math.min(l,v[k]),Math.max(h,v[k])],[Infinity,-Infinity]);
   const [x1,x2]=bounds('x'),[z1,z2]=bounds('z'),s=Math.min(900/(x2-x1),670/(z2-z1));
   const x=p=>500+s*(p.x-(x1+x2)/2),z=p=>409+s*(p.z-(z1+z2)/2);
   g.fillStyle='#f6f8f3';g.fillRect(0,0,1000,860);
-  g.fillStyle='#284f44';g.font='bold 32px sans-serif';g.fillText('推定平面図   /   相対縮尺',32,50);
+  g.fillStyle='#284f44';g.font='bold 32px sans-serif';g.fillText((level?level+'階  /  ':'')+'推定平面図   /   相対縮尺',32,50);
   for(const [items,color,size] of [[free,'#d5eade',s*cell+1],[cloud,'#98afa4',3],[walls,'#215447',Math.max(4,s*cell*1.2)]]){
     g.fillStyle=color;
     for(const p of items)g.fillRect(x(p)-size/2,z(p)-size/2,size,size);
@@ -25,6 +25,12 @@ export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms},chosen
     if(label){g.fillStyle='white';g.textAlign='center';g.font='bold 21px sans-serif';g.fillText(label,x(p),z(p)+7)}
   }
   for(const p of poses)dot(p,'#d2702f',5);
+  for(const {path} of building?.stairs||[]){
+    g.beginPath();
+    path.forEach((p,i)=>i?g.lineTo(x(p),z(p)):g.moveTo(x(p),z(p)));
+    g.strokeStyle='#834492';g.lineWidth=8;g.setLineDash([13,7]);g.stroke();g.setLineDash([]);
+    dot(path[Math.floor(path.length/2)],'#723881',26,level===1?'上り':'下り');
+  }
   dot(poses[0],'#b2501f',17,'始');dot(poses.at(-1),'#b2501f',17,'終');
   zones.filter(z=>!z.repeat).forEach(({via},i)=>dot(via,'#4160ac',19,''+(i+1)));
   rooms.filter(r=>r.neighbours.length).forEach((room,i)=>{
@@ -34,10 +40,14 @@ export function drawPlan(canvas,{poses,cloud,cell,walls,free,zones,rooms},chosen
     g.textAlign='center';g.fillStyle='white';g.font='bold 22px sans-serif';g.fillText('部屋 '+(i+1),x(p),z(p)+8);
   });
   g.textAlign='left';g.fillStyle='#284f44';g.font='26px sans-serif';
+  if(level)g.fillText('紫の破線   階段候補（上下階をつなぐ経路）',32,780);
   g.fillText('緑   境界候補      橙   移動経路      青   部屋の接続候補      上   撮影開始方向',32,824);
 }
 
-export function drawCloud(canvas,{cloud,poses,d,cell,walls,free},OrbitControls){
+export function drawCloud(canvas,map,OrbitControls){
+  const {cloud,poses,d,levels,stairs=[]}=map;
+  const floors=levels||[map],cell=floors[0].cell;
+  let mode='all',showShell=false;
   const renderer=new T.WebGLRenderer({canvas,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setClearColor(0x102629);
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.005,50);
@@ -53,37 +63,66 @@ export function drawCloud(canvas,{cloud,poses,d,cell,walls,free},OrbitControls){
   geo.setAttribute('position',new T.BufferAttribute(xyz,3));geo.setAttribute('color',new T.BufferAttribute(color,3));
   geo.computeBoundingBox();
   scene.add(new T.Points(geo,new T.PointsMaterial({vertexColors:true,size:cloud.length<4500?3.6:2.4,sizeAttenuation:false})));
-  const path=poses.map(p=>new T.Vector3(p.x/d,p.y/d,p.z/d));
-  const segments=path.flatMap((p,i)=>poses[i].link?[path[i-1],p]:[]);
-  scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(segments),new T.LineBasicMaterial({color:0xffa156})));
-  scene.add(new T.Points(new T.BufferGeometry().setFromPoints(path),new T.PointsMaterial({color:0xffb061,size:5,sizeAttenuation:false})));
-  // A reversible visual aid only: blank or unobserved cells stay blank.
-  // Use the local height range of each wall and never export inferred geometry as measured points.
-  const level=cloud.map(p=>p.y/d).sort((a,b)=>a-b);
-  const low=level[Math.floor(level.length*.07)],high=level[Math.floor(level.length*.95)];
-  const layers=[];
-  function layer(cells,color,opacity,isWall){
-    if(!cells.length)return;
-    const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}),cells.length);
-    cells.forEach((b,i)=>{
-      const bottom=isWall?Math.max(low,b.lo/d):low,top=isWall?Math.min(high,b.hi/d):low+.003;
-      mesh.setMatrixAt(i,new T.Matrix4().makeScale(cell/d,Math.max(.001,top-bottom),cell/d).setPosition(b.x/d,(bottom+top)/2,b.z/d));
-    });
-    mesh.visible=false;layers.push(mesh);scene.add(mesh);
+  const vec=p=>new T.Vector3(p.x/d,p.y/d,p.z/d);
+  const path=poses.map(vec),parts=[],layers=[];
+  function track(list,id,color){
+    const pts=list.map(vec),segments=pts.flatMap((p,i)=>list[i].link&&i?[pts[i-1],p]:[]);
+    const line=new T.LineSegments(new T.BufferGeometry().setFromPoints(segments),new T.LineBasicMaterial({color}));
+    const nodes=new T.Points(new T.BufferGeometry().setFromPoints(pts),new T.PointsMaterial({color,size:id==='stairs'?7:5,sizeAttenuation:false}));
+    for(const obj of [line,nodes]){scene.add(obj);parts.push({obj,id})}
   }
-  layer(free,0x62af92,.24,false);layer(walls,0xc0eadc,.46,true);
+  // Keep actual tread observations distinct from the inferred flight.
+  for(const stair of stairs){
+    const route=poses.slice(stair.start,stair.end+1);
+    track(route,'stairs',0xffb2ff);
+    const strip=new T.BufferGeometry().setFromPoints(stair.points.map(vec));
+    const obj=new T.Points(strip,new T.PointsMaterial({color:0xdca0ed,size:3.5,sizeAttenuation:false}));
+    scene.add(obj);parts.push({obj,id:'stairs'});
+  }
+  for(const floor of floors){
+    const {cloud,cell,free,walls,level:id}=floor;
+    track(floor.poses,id,0xffa156);
+    const heights=cloud.map(p=>p.y/d).sort((a,b)=>a-b);
+    const low=heights[Math.floor(heights.length*.07)],high=heights[Math.floor(heights.length*.95)];
+    function layer(cells,color,opacity,isWall){
+      if(!cells.length)return;
+      const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}),cells.length);
+      cells.forEach((b,i)=>{
+        const bottom=isWall?Math.max(low,b.lo/d):low,top=isWall?Math.min(high,b.hi/d):low+.003;
+        mesh.setMatrixAt(i,new T.Matrix4().makeScale(cell/d,Math.max(.001,top-bottom),cell/d).setPosition(b.x/d,(bottom+top)/2,b.z/d));
+      });
+      mesh.visible=false;layers.push({mesh,id});scene.add(mesh);
+    }
+    layer(free,0x62af92,.24,false);layer(walls,0xc0eadc,.46,true);
+  }
+  function visibility(){
+    for(const {mesh,id} of layers)mesh.visible=showShell&&(mode==='all'||mode===id);
+    for(const {obj,id} of parts)obj.visible=mode==='all'||mode===id;
+  }
   const bounds=geo.boundingBox.clone();
   for(const v of path)bounds.expandByPoint(v);
   const center=bounds.getCenter(new T.Vector3());
   const radius=bounds.getSize(new T.Vector3()).length()/2;
-  let selected=null,first=true;
+  let selected=null,first=true,frame=center,reach=radius;
+  function select(key){
+    if(!levels||mode===key)return;
+    mode=key;visibility();
+    const floor=levels.find(l=>l.level===key);
+    const points=floor?.cloud||stairs.flatMap(s=>s.points);
+    const route=floor?.poses||stairs.flatMap(s=>s.path);
+    const ids=new Set(points);
+    geo.setIndex(mode==='all'?null:cloud.flatMap((p,i)=>ids.has(p)?[i]:[]));
+    const box=mode==='all'?bounds:new T.Box3().setFromPoints([...points,...route].map(vec));
+    frame=box.getCenter(new T.Vector3());reach=box.getSize(new T.Vector3()).length()/2;
+    focus(null);
+  }
   function focus(room){
     selected=room;
     const p=room?.focus;
-    controls.target.copy(p?new T.Vector3(p.x/d,p.y/d,p.z/d):center);
-    const distance=p?Math.max(cell/d*20,.13):radius;
+    controls.target.copy(p?new T.Vector3(p.x/d,p.y/d,p.z/d):frame);
+    const distance=p?Math.max(cell/d*20,.13):reach;
     const fit=1.065*distance/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
-    cam.position.copy(controls.target).addScaledVector(new T.Vector3(.22,1.3,1).normalize(),fit);
+    cam.position.copy(controls.target).addScaledVector((levels?new T.Vector3(1,.54,.45):new T.Vector3(.22,1.3,1)).normalize(),fit);
     controls.update();paint();
   }
   const paint=()=>renderer.render(scene,cam),resize=()=>{
@@ -91,7 +130,7 @@ export function drawCloud(canvas,{cloud,poses,d,cell,walls,free},OrbitControls){
     cam.aspect=w/h;cam.updateProjectionMatrix();renderer.setSize(w,h,false);if(first){focus(selected);first=false}else paint();
   };
   const observer=new ResizeObserver(resize);observer.observe(canvas);controls.addEventListener('change',paint);resize();
-  return {focus,shell(on){layers.forEach(layer=>layer.visible=on);paint()},save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
+  return {focus,select,shell(on){showShell=on;visibility();paint()},save:()=>download(new Blob([encodeCloud({xyz,rgb})]),'walk-cloud.ply'),
     dispose(){observer.disconnect();controls.dispose();scene.children.forEach(o=>{o.geometry.dispose();o.material.dispose();o.dispose?.()});renderer.dispose()}};
 }
 

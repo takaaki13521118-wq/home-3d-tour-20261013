@@ -1,15 +1,7 @@
+import {makePatterns,renderStairs} from '../walk-example.mjs';
 // Deterministic perspective tour. The solver receives only pixels, no trajectory or geometry.
 export function houseFrames({count=39,rooms=3,open=false,seed=781,w=384,h=248}={}){
- const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
- const tile=512,textures=[];
- for(let j=0;j<10;j++){
-   const tex=new Uint8Array(tile*tile).fill(172+rand()*50);
-   for(let i=0;i<800;i++){
-     const x=rand()*tile|0,y=rand()*tile|0,r=2+rand()*16|0,s=2+rand()*16|0,v=rand()*210+20;
-     for(let k=y;k<Math.min(tile,y+s);k++)tex.fill(v,k*tile+x,k*tile+Math.min(x+r,tile));
-   }
-   textures.push(tex);
- }
+ const tile=512,textures=makePatterns(seed);
  const len=rooms*3.6,doors=Array.from({length:rooms-1},(_,i)=>(i+1)*3.6),f=w*.78;
  const frames=[],truth=[];
  for(let i=0;i<count;i++){
@@ -34,4 +26,10 @@ export function houseFrames({count=39,rooms=3,open=false,seed=781,w=384,h=248}={
    frames.push({gray,fw:w,fh:h,tw:w,th:h});
  }
  return {frames,truth,doors};
+}
+
+export function stairsFrames(options={}){
+ const scene=Array.from(renderStairs(options));
+ if(options.back)scene.reverse();
+ return {frames:scene.map(s=>s.frame),truth:scene.map(s=>s.position),doors:[]};
 }

@@ -1,3 +1,4 @@
+import {detectLevels} from './walk-levels.mjs?v=levels1';
 // Relative coordinates only. SfM cameras use x right, y down, z forward.
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -57,6 +58,22 @@ export function mapScan({cams,points,breaks=[]}){
   const lengths=poses.slice(1).map((p,i)=>Math.hypot(p.x-poses[i].x,p.z-poses[i].z));
   const step=q(lengths,.5);
   poses.forEach((p,i)=>{p.link=!!i&&!breaks.some(k=>k>poses[i-1].i&&k<=p.i)&&p.i-poses[i-1].i<=2&&lengths[i-1]<Math.min(d*.46,Math.max(step*5,d*.04))});
+  const split=detectLevels(poses,cloud);
+  if(!split?.stairs)return projectFloor(poses,cloud,cams,d,!!split?.uncertain);
+  const levels=split.indices.map((ids,k)=>{
+    const local=ids.map((n,j)=>({...split.poses[n],link:split.poses[n].link&&ids[j-1]===n-1}));
+    const layer=projectFloor(local,split.layers[k],ids.map(n=>cams[n]),d);
+    layer.level=k+1;
+    return layer;
+  });
+  const stairs=split.stairs.map(({path,start,end,ascending,drop,points})=>({
+    path,start,end,ascending,drop,points,
+    rooms:levels.map((l,i)=>l.poses.find(p=>p.i===path.at(i?-1:0).i)?.room)
+  }));
+  return {poses:split.poses,cloud:split.cloud,levels,stairs,d,rise:split.rise,
+    zones:levels.flatMap(l=>l.zones),rooms:levels.flatMap(l=>l.rooms)};
+}
+function projectFloor(poses,cloud,cams,d,uncertain=false){
   const floor=q(cloud.map(p=>p.y),.07),ceil=q(cloud.map(p=>p.y),.95);
   // Camera height range stays local even when the overall route gets longer.
   const cell=Math.max(d/160,Math.min(d/40,(ceil-floor)/17)),grid=new Map();
@@ -110,9 +127,9 @@ export function mapScan({cams,points,breaks=[]}){
     });
   }
   const walls=cells.filter(b=>b.wall);
-  const zones=detectPassages(poses,walls.filter(b=>b.vertical),cell);
+  const zones=uncertain?[]:detectPassages(poses,walls.filter(b=>b.vertical),cell);
   const rooms=roomGraph(poses,zones,cell);
-  return {poses,cloud,cell,walls,free:[...grid.values()].filter(b=>b.free&&!b.wall),zones,rooms,d};
+  return {poses,cloud,cell,walls,uncertain,free:[...grid.values()].filter(b=>b.free&&!b.wall),zones,rooms,d};
 }
 // Look for a transverse partition with returns on BOTH sides of the path.
 // Sweep the normal to allow oblique entries. Score whole wall spans rather
@@ -133,6 +150,7 @@ export function detectPassages(poses,walls,cell){
     }
     const a=anchor(-1),b=anchor(1);
     if(!a||!b||dist(a,b)<8*cell)continue;
+    if([a,b].some(v=>Math.abs(v.y-p.y)>.17*dist(v,p)))continue;
     const tangent=Math.atan2(b.z-a.z,b.x-a.x);
     const nearby=walls.filter(w=>dist(p,w)<15*cell);
     let best=0,candidate;

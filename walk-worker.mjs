@@ -1,6 +1,6 @@
 import {decodeFrames} from './vendor/splat/src/io/frames.js';
-import {runSfM} from './vendor/splat/src/sfm/sfm.js?v=rooms2';
-import {clipLinks,prunePoseSpikes} from './walk-core.mjs?v=rooms2';
+import {runSfM} from './vendor/splat/src/sfm/sfm.js?v=levels1';
+import {clipLinks,prunePoseSpikes} from './walk-core.mjs?v=levels1';
 self.onmessage=async ({data:{files,dim,breaks=[]}})=>{
   try{
     const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
