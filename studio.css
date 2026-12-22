@@ -138,3 +138,39 @@ body.walkMode #compass{background:#ffffffdf}
  .scanHead h2{font-size:17px}
  #scanDialog button{font-size:13px}
 }
+
+/* Walking capture */
+#scanDialog #openWalkScan{display:grid;width:100%;gap:5px;text-align:left;padding:15px 18px;background:#174d41}
+#openWalkScan span:first-child{font-size:17px}
+#openWalkScan small{font-size:11px;padding:3px 7px;background:#fff2;border-radius:8px}
+#openWalkScan span+span{font-weight:500;color:#deeee6}
+#scanIntro h3{font-size:16px;margin:20px 0 10px}
+#walkDialog{width:min(96vw,680px);max-width:100%;padding:0;border:none;border-radius:20px;max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain;background:white;color:#183d34}
+#walkDialog::backdrop{background:#102927cc}
+#walkDialog [hidden]{display:none!important}
+#walkDialog button{border-radius:12px;min-height:44px;font-size:14px;font-weight:650;color:#194b40;border-color:#c0d4cb;padding:9px;touch-action:manipulation}
+#walkDialog .main,#walkDialog [aria-pressed=true]{background:#194f41;color:white;border-color:#194f41}
+#walkDialog :disabled{opacity:.55}
+#walkDialog details{font-size:14px;margin:16px 0 4px}
+#walkDialog summary{cursor:pointer;font-weight:650}
+#walkDialog .scanHead h2{font-size:clamp(16px,4.5vw,20px)}
+#wkTry,#wkAgain,#wkFinish,#wkCancel,#wkSeek,#wkBusy progress,#wkTrain,#wkExport{width:100%;margin-top:10px;accent-color:#197760}
+#wkTry,#wkAgain{background:#eef6f1}
+#wkStatus:empty{display:none}
+#walkDialog #wkStatus{font-weight:650;color:#1a5545}
+#wkStage{position:relative;margin:auto;max-width:100%;overflow:hidden;border-radius:12px}
+#wkVideo{width:100%;display:block}
+#wkTiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr)}
+#wkTiles i{border:1px solid #fff4;background:#f3953629;box-shadow:inset 0 -3px #f1a33c}
+#wkTiles .ok{background:#0e9d6422;box-shadow:inset 0 -3px #56d4a7}
+#wkSectors{display:flex;gap:3px;margin:13px 0 0}
+#wkSectors i{background:#dce4df;border-radius:3px;height:9px;flex:1}
+#wkSectors .ok{background:#148466}
+#wkSectors .here{outline:2px solid #bc7430}
+#wkHint{font-size:14px;display:block;line-height:1.6}
+.wkTabs{margin-bottom:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#walkDialog canvas{display:block;width:100%;height:auto;border-radius:12px;position:static;touch-action:pan-y}
+#walkDialog #wkCloud canvas{height:clamp(210px,42dvh,430px);touch-action:none}
+#walkDialog #wkScreen canvas{max-height:45dvh;object-fit:contain;background:#112721}
+#walkDialog #wkSeek{min-height:36px}
+@media(max-width:360px){#walkDialog button{font-size:12px;padding:6px}#walkDialog .scanHead h2{font-size:15px}}

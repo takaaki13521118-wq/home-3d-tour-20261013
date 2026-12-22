@@ -209,6 +209,14 @@ const mobile=()=>matchMedia('(max-width:700px), (max-height:500px) and (orientat
 function setPanelOpen(open){$('#panel').classList.toggle('collapsed',!open);$('#togglePanel').setAttribute('aria-expanded',String(open));$('#togglePanel').textContent=open?'閉じる':'メニュー';}
 const homeDialog=$('#homeDialog');
 setupScan($,OrbitControls);
+$('#openWalkScan').onclick=async()=>{
+ const button=$('#openWalkScan');button.disabled=true;
+ try{
+   const {openWalk}=await import('./walk.mjs?v=walk1');
+   if($('#scanDialog').open)openWalk($,OrbitControls);
+ }catch(e){$('#scanStatus').textContent='歩き撮りを開けません。通信を確認し、公開サイトから開いてください。';console.warn(e)}
+ finally{button.disabled=false}
+};
 $('#homeButton').onclick=()=>{if(homeDialog.open)return;resetInput();setPanelOpen(false);planDialogOpen=true;orbit.enabled=false;homeDialog.showModal();};
 $('#closeHome').onclick=()=>homeDialog.close();
 homeDialog.addEventListener('close',()=>{if(!$('#planDialog').open&&!$('#mapDialog').open&&!$('#spaceDialog').open){planDialogOpen=false;orbit.enabled=mode!=='inside';}});
@@ -395,8 +403,9 @@ if(!custom){
  dusk=launch.get('time')==='dusk';
  if(launch.get('view')==='kitchen')$('#tour').click();
  if(launch.get('view')==='garden')$('#facade').click();
- if(!location.hash&&(!launch.has('view')||launch.get('view')==='scan')){
+ if(!location.hash&&(!launch.has('view')||['scan','walk'].includes(launch.get('view')))){
    $('#homeButton').click();
-   if(launch.get('view')==='scan')$('#homeScan').click();
+   if(launch.has('view'))$('#homeScan').click();
+   if(launch.get('view')==='walk')$('#openWalkScan').click();
  }
 }

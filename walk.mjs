@@ -1,0 +1,291 @@
+import {frameCount,heading,sector,inspect,mapScan} from './walk-core.mjs?v=walk1';
+import {drawCloud,drawPlan,download} from './walk-view.mjs?v=walk1';
+
+const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
+const delay=t=>new Promise(r=>setTimeout(r,t));
+const jpeg=canvas=>new Promise((ok,fail)=>canvas.toBlob(blob=>blob?ok(blob):fail(Error('画像を保存できません。')),'image/jpeg',.91));
+
+function waitVideo(video,type,signal){
+  return new Promise((ok,fail)=>{
+    const finish=e=>{
+      clearTimeout(timer);video.removeEventListener(type,finish);video.removeEventListener('error',finish);signal.removeEventListener('abort',finish);
+      if(e?.type===type)ok();else fail(Error('動画を読み込めません。通常のカメラで撮影した、再生できる動画を選んでください。'));
+    };
+    const timer=setTimeout(finish,16000);
+    video.addEventListener(type,finish);video.addEventListener('error',finish);signal.addEventListener('abort',finish);
+  });
+}
+function grabber(video){
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  const w=video.videoWidth,h=video.videoHeight,k=Math.min(1,640/Math.max(w,h));
+  if(!w||!h||k*Math.min(w,h)<120)throw Error('通常の縦・横の動画を選んでください。');
+  canvas.width=Math.round(w*k);canvas.height=Math.round(h*k);
+  return ()=>{
+    if(w!==video.videoWidth||h!==video.videoHeight)throw Error('撮影中はスマホの縦横を変えないでください。');
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);return jpeg(canvas);
+  };
+}
+
+// A layered calibration scene. Only JPEG pixels go to the same solver as camera footage.
+export async function exampleFrames(signal){
+  let seed=49;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  const surface=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};
+  const g=surface(560,360),layers=[];
+  for(const [x,y,w,h,shift,bg] of [[0,0,760,360,60,'#e2d6bd'],[55,54,183,272,95,'#507469'],[412,65,201,276,111,'#865435'],[231,207,213,153,149,'#a39c7c']]){
+    const t=surface(w,h);t.fillStyle=bg;t.fillRect(0,0,w,h);
+    for(let i=0;i<w*h/380;i++){
+      t.fillStyle=['#382d20','#dbab69','#316458','#f5eee1','#a65731'][Math.floor(rand()*5)];
+      t.fillRect(rand()*w,rand()*h,3+rand()*15,3+rand()*14);
+    }
+    layers.push({c:t.canvas,x,y,shift});
+  }
+  const files=[];
+  for(let i=0;i<12;i++){
+    signal.throwIfAborted();
+    for(const {c,x,y,shift} of layers)g.drawImage(c,x-i*shift/11,y-Math.sin(i*.42)*shift*.048);
+    files.push(await jpeg(g.canvas));
+  }
+  return files;
+}
+
+function solve(files,dim,signal,progress){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./walk-worker.mjs?v=walk1',import.meta.url),{type:'module'});
+    function finish(error,result){
+      worker.terminate();signal.removeEventListener('abort',stop);
+      if(error)reject(Error(error));else resolve(result);
+    }
+    const stop=()=>finish('中止しました。');
+    signal.addEventListener('abort',stop);
+    worker.onerror=()=>finish('解析機能を読み込めません。通信を確認してページを開き直してください。');
+    worker.onmessage=({data})=>{
+      if(data.recon||data.error)finish(data.error,data.recon);
+      else progress(data);
+    };
+    worker.postMessage({files,dim});
+  });
+}
+
+export function openWalk($,OrbitControls){
+  const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video');
+  let task,stream,url,finishLive,cloud,gs=null,detach=()=>{};
+  const status=s=>el('Status').textContent=s;
+  const page=key=>{
+    for(const k of ['Intro','Capture','Busy','Result'])el(k).hidden=k!==key;
+    el('Cancel').hidden=!['Capture','Busy'].includes(key);
+    dialog.scrollTop=0;
+  };
+  function release(){
+    detach();detach=()=>{};finishLive=null;
+    stream?.getTracks().forEach(t=>t.stop());stream=null;
+    video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+    if(url)URL.revokeObjectURL(url);url=null;
+  }
+  function reset(msg=''){
+    task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;
+    for(const id of ['Png','Ply','Train','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
+    el('Screen').replaceChildren();el('File').value='';page('Intro');status(msg);
+    if(msg)el('Status').scrollIntoView({block:'nearest'});
+  }
+  const visibility=()=>{
+    if(!document.hidden)return;
+    if(!el('Capture').hidden)reset('画面が閉じたためカメラを停止しました。撮影をやり直してください。');
+    if(gs?.training)el('Train').click();
+  };
+  dialog.onclose=()=>{reset();document.removeEventListener('visibilitychange',visibility)};
+  el('Close').onclick=()=>dialog.close();
+  el('Cancel').onclick=el('Again').onclick=()=>reset();
+  el('Finish').onclick=()=>{if(finishLive){el('Finish').disabled=true;finishLive()}};
+  el('Start').onclick=()=>run('live');
+  el('Movie').onclick=()=>el('File').click();
+  el('File').onchange=e=>{const file=e.target.files[0];if(file)run('movie',file)};
+  el('Try').onclick=()=>run('demo');
+  document.addEventListener('visibilitychange',visibility);
+  dialog.showModal();page('Intro');
+
+  async function record(signal){
+    if(!navigator.mediaDevices?.getUserMedia)throw Error('カメラに対応していません。「動画を選ぶ」をお使いください。');
+    let angle=null,first=null,done=false;
+    finishLive=()=>done=true;
+    el('Finish').disabled=true;el('Stage').hidden=true;el('Guide').textContent='カメラの許可を確認しています。';
+    el('Hint').textContent='';el('Sectors').replaceChildren();page('Capture');
+    const orientation=e=>{angle=heading(e);if(angle!==null&&first===null)first=angle};
+    const D=window.DeviceOrientationEvent;
+    if(D?.requestPermission){
+      try{if(await D.requestPermission()!=='granted')angle=null}catch{}
+    }
+    signal.throwIfAborted();
+    window.addEventListener('deviceorientation',orientation);
+    detach=()=>window.removeEventListener('deviceorientation',orientation);
+    const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    if(signal.aborted){media.getTracks().forEach(t=>t.stop());signal.throwIfAborted()}
+    stream=media;video.srcObject=media;await video.play();signal.throwIfAborted();
+    const grab=grabber(video);
+    el('Stage').hidden=false;el('Stage').style.width=Math.round(innerHeight*.36*video.videoWidth/video.videoHeight)+'px';
+    const small=document.createElement('canvas');small.width=96;small.height=72;
+    const g=small.getContext('2d',{willReadFrequently:true});
+    for(const k of ['Tiles','Sectors'])el(k).replaceChildren(...Array.from({length:12},()=>document.createElement('i')));
+    const seen=Array(12).fill(0);
+    let prev=null,last=null,files=[],stride=400,next=0,still=0;
+    const start=performance.now();
+    while(!done&&performance.now()-start<180000){
+      signal.throwIfAborted();
+      if(!media.getVideoTracks()[0]?.enabled||media.getVideoTracks()[0].readyState==='ended')break;
+      const ms=performance.now()-start;
+      g.drawImage(video,0,0,96,72);
+      const snap=inspect(g.getImageData(0,0,96,72).data,prev);
+      prev=snap.gray;
+      const here=angle===null?null:sector(angle-first);
+      if(here!==null&&snap.usable&&snap.delta>1.4)seen[here]++;
+      for(let i=0;i<12;i++){
+        el('Tiles').children[i].className=snap.detail[i]?'ok':'';
+        el('Sectors').children[i].className=(seen[i]>=2?'ok ':'')+(here===i?'here':'');
+      }
+      const count=seen.filter(x=>x>=2).length;
+      const missing=seen.findIndex(v=>v<2);
+      el('Sectors').hidden=here===null;
+      el('Guide').textContent='緑は目印あり、橙は不足。'+(here===null?'方位センサーなし。映像の細部だけを案内します。':
+        '撮影方向の目安 '+count+'/12　'+(missing<0?'全周撮影済み':'未撮影は開始時から時計回り約'+missing*30+'°'));
+      el('Hint').textContent=snap.hint;
+      if(ms>=next){
+        let diff=0;
+        if(last)for(let j=0;j<last.length;j++)diff+=Math.abs(last[j]-prev[j]);
+        if(!last||diff/prev.length>=2){
+          files.push(await grab());signal.throwIfAborted();last=prev;still=0;
+        }else still++;
+        if(files.length>=180&&ms<179000){files=files.filter((_,i)=>i%2===0);stride*=2}
+        next=ms+stride;
+      }
+      if(still>=3)el('Hint').textContent='同じ景色が続いています。ゆっくり横にも移動しましょう。';
+      status(Math.floor(ms/1000)+'秒 / 180秒 ・ '+files.length+'枚を保持');
+      el('Finish').disabled=files.length<6;await delay(155);
+    }
+    return files.slice(0,180);
+  }
+
+  async function extract(file,signal){
+    url=URL.createObjectURL(file);
+    const meta=waitVideo(video,'loadedmetadata',signal);video.preload='auto';video.src=url;await meta;
+    signal.throwIfAborted();
+    const duration=video.duration,n=frameCount(duration),grab=grabber(video),files=[];
+    for(let i=0;i<n;i++){
+      signal.throwIfAborted();
+      const seek=waitVideo(video,'seeked',signal);video.currentTime=(i+.5)*duration/n;
+      await seek;signal.throwIfAborted();files.push(await grab());signal.throwIfAborted();
+      progress({stage:'動画を展開',done:i+1,total:n});
+    }
+    return files;
+  }
+  function progress({stage,done,total}){
+    const bar=$('#wkBusy progress');
+    if(total){bar.max=total;bar.value=done}else bar.removeAttribute('value');
+    status((stages[stage]||stage)+(total?'　'+done+' / '+total:''));
+  }
+  async function run(mode,file){
+    reset();task=new AbortController();const {signal}=task;
+    try{
+      page('Busy');progress({stage:'画像を準備しています…'});
+      const files=await (mode==='live'?record(signal):mode==='movie'?extract(file,signal):exampleFrames(signal));
+      signal.throwIfAborted();release();
+      if(files.length<6)throw Error('撮影位置が足りません。もう少し長く撮影してください。');
+      const dim=Math.min(640,Math.floor(Math.sqrt(17500000/files.length)));
+      page('Busy');progress({stage:files.length+'枚を端末内で解析中…'});
+      const recon=await solve(files,dim,signal,progress);signal.throwIfAborted();
+      const map=mapScan(recon);
+      page('Result');show(map,recon,files,dim,signal,mode==='demo');
+    }catch(e){
+      if(signal.aborted)return;
+      console.warn('Walk scan',e.message);
+      reset(e instanceof DOMException?'カメラや動画を開けません。ブラウザのカメラ許可を確認するか、撮影済みの動画を選んでください。':
+        /[ぁ-ん]/.test(e.message)?e.message:'解析できませんでした。短い動画でお試しください。');
+    }
+  }
+  function show(map,recon,files,dim,signal,demo){
+    const {poses,zones,cloud:points}=map;
+    const gaps=poses.slice(1).filter(p=>!p.link).length;
+    status((demo?'見本（合成画像）・ ':'')+poses.length+' / '+files.length+'地点を復元 ・ '+points.length.toLocaleString()+'点');
+    const dirs=new Set(poses.map(p=>sector(p.a*180/Math.PI)));
+    el('Summary').textContent='推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
+      (poses.length/files.length<.75||gaps?'未復元の区間があります。出入口の前後を重ねて撮り直してください。':'撮影方向は部屋全体の復元率ではありません。');
+    el('Rooms').textContent=zones.length?'部屋の接続候補 '+zones.length+'か所。青の番号は通過順です。':'部屋間の接続は判別できませんでした。';
+    const plan=$('#wkPlan canvas');drawPlan(plan,map);
+    el('Png').onclick=()=>plan.toBlob(b=>download(b,'walk-plan.png'));
+    function tab(key){
+      for(const [button,section] of [['3D','Cloud'],['2D','Plan'],['GS','Splat']]){
+        el(section).hidden=button!==key;el(button).setAttribute('aria-pressed',String(button===key));
+      }
+      if(key!=='GS'&&gs?.training)el('Train').click();
+      if(key==='GS'&&gs?.trainer)gs.view.renderNow();
+    }
+    for(const key of ['3D','2D','GS'])el(key).onclick=()=>tab(key);
+    tab('3D');
+    el('3D').disabled=false;
+    try{
+      cloud=drawCloud($('#wkCloud canvas'),map,OrbitControls);
+      el('Ply').onclick=()=>cloud.save();
+    }catch{tab('2D');el('3D').disabled=true;status('3D表示が使えないため平面図を表示します。')}
+    const train=el('Train'),info=el('TrainInfo'),seek=el('Seek'),save=el('Export');
+    seek.hidden=save.hidden=true;save.disabled=false;train.disabled=false;train.hidden=!navigator.gpu;
+    train.textContent='Gaussian Splattingを開始';
+    info.textContent=navigator.gpu?'複数の視点を使って質感を再現します。端末が熱くなることがあります。学習中は画面を開いてください。':
+      'このブラウザではWebGPUが使えません。高画質化にはWebGPU対応環境が必要です。';
+    let goal=3600;
+    train.onclick=async()=>{
+      if(gs){
+        if(gs.training){gs.pause();train.textContent='再開する';save.hidden=false}
+        else{
+          if(gs.trainer.iter>=goal)goal=gs.continueFor(2000);else gs.start();
+          train.textContent='一時停止';save.hidden=true;
+        }
+        return;
+      }
+      let session;
+      try{
+        train.disabled=true;info.textContent='WebGPUと撮影画像を準備中…';
+        const {createSession,undistortFrames}=await import('./vendor/splat/src/session.js');
+        const {decodeFrames}=await import('./vendor/splat/src/io/frames.js');
+        signal.throwIfAborted();
+        const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
+        signal.throwIfAborted();
+        if(frames.length!==files.length)throw Error('frame mismatch');
+        session=createSession({lowMem:true,maxIters:goal,maxViewW:640,maxViewH:640,initTarget:16000,holdout:false,maskTraining:false,
+          trainer:{maxSplats:64000,entriesCap:1600000,shDeg:1}});
+        session.useFrames(frames);session.useReconstruction(structuredClone(recon));undistortFrames(frames,session.recon);
+        await session.seed();signal.throwIfAborted();
+        const canvas=document.createElement('canvas'),cams=session.trainer.camMeta;
+        canvas.width=cams[0].w;canvas.height=cams[0].h;el('Screen').replaceChildren(canvas);
+        session.view.attach(canvas);session.view.lookThrough(0);
+        seek.max=cams.length-1;seek.min=seek.value=0;seek.hidden=false;
+        seek.oninput=()=>session.view.lookThrough(+seek.value);
+        session.on('metrics',({iter,splats})=>{
+          if(gs===session)info.textContent='学習 '+iter+' / '+goal+' ・ '+splats.toLocaleString()+'点。スライダーで視点を移動できます。';
+        });
+        session.on('event',({kind})=>{
+          if(gs!==session)return;
+          if(kind==='train-complete'){train.textContent='さらに学習する';save.hidden=false}
+          if(kind==='device-lost'){
+            gs=null;session.dispose();seek.hidden=save.hidden=true;el('Screen').replaceChildren();
+            train.textContent='もう一度試す';info.textContent='GPUの処理が停止しました。点群と平面図は引き続き使えます。';
+          }
+        });
+        gs=session;train.disabled=false;train.textContent='一時停止';session.start();
+        if(document.hidden||el('Splat').hidden)train.click();
+      }catch(e){
+        session?.dispose();
+        if(signal.aborted)return;
+        gs=null;console.warn('Gaussian',e.message);train.disabled=false;seek.hidden=save.hidden=true;
+        info.textContent='この端末で高画質化を開始できません。WebGPU対応のPCで同じ動画をお試しください。';
+      }
+    };
+    save.onclick=async()=>{
+      const session=gs;
+      try{
+        save.disabled=train.disabled=true;
+        const blob=await session.exportPlyBlob();
+        if(gs===session)download(blob,'walk-gaussian.ply');
+      }catch{if(gs===session)info.textContent='保存できませんでした。'}
+      finally{if(!signal.aborted)save.disabled=train.disabled=false}
+    };
+  }
+}
