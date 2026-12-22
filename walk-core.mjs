@@ -246,3 +246,40 @@ export function clipLinks({cams,points},breaks){
   });
   return {edges,missing};
 }
+
+// A spurious initial pose can rotate the entire plan and stretch the point cloud.
+// Drop isolated jumps only against a locally stable baseline in the SAME recording.
+// Never trim a whole remote cluster simply because another clip starts elsewhere.
+export function prunePoseSpikes(recon,breaks=[]){
+  const centers=recon.cams.map(({R,t})=>[0,1,2].map(i=>-t[0]*R[i]-t[1]*R[i+3]-t[2]*R[i+6]));
+  const steps=centers.map((v,i)=>i?Math.hypot(...sub(v,centers[i-1])):0);
+  const removed=new Set();
+  const stops=[0,...breaks,Infinity];
+  for(let seg=1;seg<stops.length;seg++){
+    const ix=Array.from(recon.cams.keys()).filter(i=>recon.cams[i].imgIdx>=stops[seg-1]&&recon.cams[i].imgIdx<stops[seg]);
+    if(ix.length<9)continue;
+    const lo=ix[0],hi=ix.at(-1);
+    for(const i of ix){
+      const local=[];
+      for(let j=Math.max(lo+1,i-5);j<=Math.min(hi,i+5);j++){
+        if(j!==i&&j!==i+1&&recon.cams[j].imgIdx-recon.cams[j-1].imgIdx===1)local.push(steps[j]);
+      }
+      if(local.length<4)continue;
+      const scale=q(local,.75);
+      if(!(scale>0))continue;
+      const jump=j=>steps[j]>scale*8&&recon.cams[j].imgIdx-recon.cams[j-1].imgIdx===1;
+      if(i!==lo&&!jump(i)||i!==hi&&!jump(i+1))continue;
+      if(i!==lo&&i!==hi&&Math.hypot(...sub(centers[i-1],centers[i+1]))>scale*4)continue;
+      removed.add(recon.cams[i].imgIdx);
+    }
+  }
+  if(removed.size){
+    recon.cams=recon.cams.filter(c=>!removed.has(c.imgIdx));
+    recon.points=recon.points.filter(p=>{
+      if(!p.views)return true;
+      p.views=p.views.filter(i=>!removed.has(i));p.nObs=p.views.length;
+      return p.nObs>=2;
+    });
+    recon.rejected=removed.size;
+  }
+}

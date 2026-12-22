@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {clipBudget,clipLinks,roomGraph,mapScan,detectPassages} from '../walk-core.mjs';
+import {clipBudget,clipLinks,prunePoseSpikes,roomGraph,mapScan,detectPassages} from '../walk-core.mjs';
 import {houseFrames} from './walk-scene.mjs';
 import {runSfM} from '../vendor/splat/src/sfm/sfm.js';
 
@@ -32,6 +32,7 @@ const frames=first.frames.slice(0,22).concat(second.frames.slice(16));
 const truth=first.truth.slice(0,22).concat(second.truth.slice(16));
 const recon=await runSfM(frames,()=>{},()=>[.4,.5,.6],{graph:'dense',keepObservations:true,pairRelaxGap:true,workers:false,siftFeats:1250});
 recon.breaks=[22];
+prunePoseSpikes(recon,recon.breaks);
 assert.deepEqual(clipLinks(recon,recon.breaks).missing,[]);
 const map=mapScan(recon);
 assert.ok(map.poses.length>=44);
@@ -40,3 +41,11 @@ assert.equal(map.zones.length,2);
 assert.equal(map.rooms.filter(r=>r.neighbours.length).length,3);
 map.zones.forEach((z,i)=>assert.ok(Math.abs(truth[z.via.i][1]-first.doors[i])<.35));
 console.log('PASS: overlapping clips, doorway position, return path, disconnected and ambiguous matches');
+
+const noisy={cams:cams.map((c,i)=>({...c,t:[i===0?30:i===6?100:i,0,0]})),points:[{views:[0,1]},{views:[1,2,3]}]};
+prunePoseSpikes(noisy);
+assert.equal(noisy.rejected,2);
+assert.equal(noisy.points.length,1);
+const clean={cams:cams.map((c,i)=>({...c,t:[i===0?30:i,0,0]})),points:[]};
+prunePoseSpikes(clean,[1]);
+assert.equal(clean.cams.length,12);

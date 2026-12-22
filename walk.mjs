@@ -1,5 +1,5 @@
-import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=rooms1';
-import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=rooms1';
+import {clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=rooms2';
+import {drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=rooms2';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
@@ -51,7 +51,7 @@ export async function exampleFrames(signal){
 
 function solve(files,dim,signal,progress,breaks){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./walk-worker.mjs?v=rooms1',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./walk-worker.mjs?v=rooms2',import.meta.url),{type:'module'});
     function finish(error,result){
       worker.terminate();signal.removeEventListener('abort',stop);
       if(error)reject(Error(error));else resolve(result);
@@ -231,7 +231,7 @@ export function openWalk($,OrbitControls){
     const roomText=rooms.length?'部屋候補 '+rooms.length+'室 ・ 出入口候補 '+portals.length+'か所。':'部屋間の接続は判別できませんでした。';
     status(joined+(demo?'見本（合成画像）・ ':'')+poses.length+' / '+files.length+'地点を復元 ・ '+points.length.toLocaleString()+'点');
     const dirs=new Set(poses.map(p=>sector(p.a*180/Math.PI)));
-    el('Summary').textContent=roomText+' 推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
+    el('Summary').textContent=roomText+(recon.rejected?' 位置が不安定な'+recon.rejected+'地点を除外。':'')+' 推定した撮影方向 '+dirs.size+'/12。'+(gaps?'経路の途切れ '+gaps+'か所。':'')+
       (poses.length/files.length<.75||gaps?'未復元の区間があります。出入口の前後を重ねて撮り直してください。':'撮影方向は部屋全体の復元率ではありません。');
     el('Rooms').textContent=roomText+(boundaries.length?' 動画を切り替えた場所では経路の線を分けています。':'');
     const plan=$('#wkPlan canvas');drawPlan(plan,map);
@@ -265,6 +265,7 @@ export function openWalk($,OrbitControls){
       button.setAttribute('aria-pressed',String(!room));
       button.onclick=()=>{
         chosen=room;viewIndex=room?poses.indexOf(room.focus):0;
+        if(!room&&!el('Splat').hidden)tab(cloud?'3D':'2D');
         for(const b of el('Spaces').children)b.setAttribute('aria-pressed',String(b===button));
         drawPlan(plan,map,room);
         if(!el('Cloud').hidden)cloud?.focus(room);

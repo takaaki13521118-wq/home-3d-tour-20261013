@@ -72,15 +72,17 @@ export function drawCloud(canvas,{cloud,poses,d,cell,walls,free},OrbitControls){
     mesh.visible=false;layers.push(mesh);scene.add(mesh);
   }
   layer(free,0x62af92,.24,false);layer(walls,0xc0eadc,.46,true);
-  const center=geo.boundingBox.getCenter(new T.Vector3());
-  const radius=geo.boundingBox.getSize(new T.Vector3()).length()/2;
+  const bounds=geo.boundingBox.clone();
+  for(const v of path)bounds.expandByPoint(v);
+  const center=bounds.getCenter(new T.Vector3());
+  const radius=bounds.getSize(new T.Vector3()).length()/2;
   let selected=null,first=true;
   function focus(room){
     selected=room;
     const p=room?.focus;
     controls.target.copy(p?new T.Vector3(p.x/d,p.y/d,p.z/d):center);
     const distance=p?Math.max(cell/d*20,.13):radius;
-    const fit=distance/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+    const fit=1.065*distance/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
     cam.position.copy(controls.target).addScaledVector(new T.Vector3(.22,1.3,1).normalize(),fit);
     controls.update();paint();
   }
