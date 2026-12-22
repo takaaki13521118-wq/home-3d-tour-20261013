@@ -27,3 +27,7 @@ assert.equal(downloaded.name,'復旧案12');assert.equal(storage.getItem(LIBRARY
 model={...model,name:'増やせない案'};$('#saveDesign').onclick();assert.match(notice,/容量/);assert.equal(storage.getItem(LIBRARY_KEY),raw);
 $('#closeLibrary').onclick();
 console.log('PASS: oversized library UI lists all models, shows capacity and exports selected model without changing storage');
+
+storage.setItem(LIBRARY_KEY,JSON.stringify({version:1,items:[],deleted:null}));
+$('#loadDesign').onclick();assert.equal($('#libraryCount').textContent,'0 / 20件 · アプリの保存枠 0%');
+console.log('PASS: empty library capacity displays 0%');
