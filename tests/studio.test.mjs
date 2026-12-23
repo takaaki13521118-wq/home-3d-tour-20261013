@@ -44,10 +44,12 @@ try {
  export class TextureLoader {load(){return new Texture();}}
  export class WebGLRenderer {constructor(){this.domElement=new globalThis.StudioTestElement();this.shadowMap={};this.renders=0;}setPixelRatio(){}setSize(){}render(){this.renders++;this.shadowMap.needsUpdate=false;}getContext(){return {};}}
  `);
+ await fs.writeFile(path.join(temp,'GLTFExporter.mjs'),(await fs.readFile(path.join(root,'vendor/GLTFExporter.js'),'utf8')).replace("from 'three'","from './three-test.mjs'"));
  for(const name of await fs.readdir(root)){
   if(!name.endsWith('.mjs'))continue;
   let code=await fs.readFile(path.join(root,name),'utf8');
   code=code.replace(/from ['"]three['"]/g,"from './three-test.mjs'");
+  code=code.replace('./vendor/GLTFExporter.js','./GLTFExporter.mjs');
   if(name==='studio.mjs'){
    code=code.replace(/import \{OrbitControls\} from '[^']+';/,"class OrbitControls{constructor(){this.target=new T.Vector3()}update(){}}");
    code=code.replace(/import \{setupPlanImport\} from '[^']+';/,'const setupPlanImport=options=>{globalThis.studioImportHooks=options;};');
@@ -305,6 +307,19 @@ try {
  $('#tour').click();app.animate(app.prev+16);
  assert.equal(app.mode,'inside');
  assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+ const {makeBlenderScene,blenderZip}=await import(pathToFileURL(path.join(temp,'blender-export.mjs')).href);
+ const modelBefore=geometry(app.custom.d);
+ const visibleBefore=[];
+ app.custom.root.traverse(o=>visibleBefore.push(o.visible));
+ const prepared=makeBlenderScene({model:app.custom,camera:app.camera,full:true,width:390,height:744});
+ let meshes=0,instances=0,cameras=0;
+ prepared.scene.traverse(o=>{if(o.isMesh)meshes++;if(o.isInstancedMesh)instances++;if(o.isCamera)cameras++;assert.ok(!o.isSprite);assert.ok(!o.userData.housePreviewOnly);});
+ assert.ok(meshes>20);assert.equal(instances,0);assert.equal(cameras,1);
+ prepared.dispose();
+ const after=[];app.custom.root.traverse(o=>after.push(o.visible));
+ assert.deepEqual(after,visibleBefore,'Blender snapshot cannot reveal or hide source walls');
+ assert.deepEqual(geometry(app.custom.d),modelBefore,'Blender export cannot change saved walls');
+ await fs.writeFile(path.join(root,'../blender-qa/test.zip'),new Uint8Array(await blenderZip({'house.glb':new Uint8Array([1,2,3]),'finish.py':'# test'}).arrayBuffer()));
  // Light controls are session-only and must never accumulate on redraw.
  const exposureBefore=app.renderer.toneMappingExposure;
  $('#photoLamp').value='1';$('#photoExposure').value='1.5';

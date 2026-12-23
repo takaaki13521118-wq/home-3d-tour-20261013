@@ -295,3 +295,10 @@ body.walkMode>header{max-width:calc(100% - 170px)}
 .photoCompare figcaption{padding:8px;font-weight:600}
 .photoCompare img{display:block;width:100%;height:clamp(180px,40dvh,420px);object-fit:contain}
 #photoDialog button{min-height:44px}
+
+#blenderDialog{width:min(650px,94vw);max-height:90dvh;overflow:auto;padding:20px;border:0;border-radius:20px;color:#244637}
+#blenderDialog::backdrop{background:#0e2927b8}
+#blenderDialog p,#blenderDialog li{font-size:14px;line-height:1.7}
+#blenderDialog label{display:flex;align-items:center;gap:10px;font-weight:600}
+#blenderWhole{width:22px;height:22px;flex-shrink:0}
+#saveBlender{width:100%;min-height:48px;background:#244f40;color:white}

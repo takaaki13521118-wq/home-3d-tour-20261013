@@ -1,4 +1,4 @@
-Three.js (three.module.js and OrbitControls.js)
+Three.js (three.module.js , OrbitControls.js and GLTFExporter.js)
 Copyright 2010-2024 Three.js Authors
 SPDX-License-Identifier: MIT
 

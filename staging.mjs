@@ -1,4 +1,4 @@
-import {surfaces as M,shadow} from './atmosphere.mjs?v=relief1';
+import {surfaces as M,shadow} from './atmosphere.mjs?v=blender1';
 
 import {inPolygon} from './plan-topology.mjs?v=20261213-rooms';
 

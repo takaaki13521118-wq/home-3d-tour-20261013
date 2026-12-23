@@ -1,8 +1,9 @@
+import {setupBlenderExport} from './blender-export.mjs?v=blender1';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';
-import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=relief1';
-import {stage} from './staging.mjs?v=relief1';
+import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=blender1';
+import {stage} from './staging.mjs?v=blender1';
 import {examplePlan} from './examples.mjs?v=studio1';
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
@@ -73,6 +74,7 @@ function attachFloorPlan(canvas) {
  plane.position.y = F + .004;
  custom.low.add(plane);
  custom.owned.add(material);
+ plane.userData.housePreviewOnly=true;
  custom.floorPlanOverlay = plane;
  custom.showFloorPlan = false;
  updateFloorPlanView(mode);
@@ -531,3 +533,5 @@ setupPhotoStudio({
  adjust:(exposure,lamp)=>{photoExposure=exposure;photoLamp=lamp;mood();},
  reset:()=>{photoExposure=photoLamp=1;mood();}
 });
+
+setupBlenderExport(()=>({model:custom,camera,sun,dusk,exposure:photoExposure,width:innerWidth,height:innerHeight}),()=>{resetInput();setPanelOpen(false);});

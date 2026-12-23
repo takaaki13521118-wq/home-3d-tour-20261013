@@ -35,7 +35,7 @@ const soft=(color,opacity,add=false)=>new T.MeshBasicMaterial({map:halo,transpar
 const shade=soft('#1b110a',.68),pool=soft('#ffba63',.46,true);
 export function shadow(parent,x,y,z,w,h,light=false){
  const p=new T.Mesh(new T.PlaneGeometry(w,h),light?pool:shade);
- p.rotation.x=-Math.PI/2;p.position.set(x,y,z);parent.add(p);return p;
+ p.userData.housePreviewOnly=true;p.rotation.x=-Math.PI/2;p.position.set(x,y,z);parent.add(p);return p;
 }
 // Match the horizon to distant haze so the edge of the finite lawn
 // never cuts a line across the sky when orbiting the model.
@@ -165,7 +165,7 @@ function seamShade({d,lid},F){
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
  g.setAttribute('color',new T.Float32BufferAttribute(colors,4));g.setIndex(indices);
- const mesh=new T.Mesh(g,seamMaterial);mesh.name='Wall seams';lid.add(mesh);
+ const mesh=new T.Mesh(g,seamMaterial);mesh.name='Wall seams';mesh.userData.housePreviewOnly=true;lid.add(mesh);
 }
 
 export function detailHome(model,F,box,polys){
