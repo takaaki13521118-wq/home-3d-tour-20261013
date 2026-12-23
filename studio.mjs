@@ -1,3 +1,4 @@
+import {setupPhotoStudio} from './photo-studio.mjs?v=photo1';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';
 import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=relief1';
@@ -20,7 +21,7 @@ try{renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:false});}
 renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.65:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;document.body.prepend(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color('#e5ebe2');scene.fog=new T.Fog('#e5ebe2',35,100);
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.035,160);const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.085;orbit.minDistance=5;orbit.maxDistance=38;orbit.maxPolarAngle=Math.PI*.49;
-let dirty=true,dusk=false; const ambient=new T.HemisphereLight(0xffffff,0xb8b19b,1.9);scene.add(ambient);const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.035;scene.add(sun);scene.add(sun.target);
+let dirty=true,dusk=false,photoExposure=1,photoLamp=1; const ambient=new T.HemisphereLight(0xffffff,0xb8b19b,1.9);scene.add(ambient);const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.035;scene.add(sun);scene.add(sun.target);
 const mat=(c,extra={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...extra});
 function texture(type){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let seed=35;const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};if(type==='floor'){x.fillStyle='#bd8e63';x.fillRect(0,0,256,256);for(let r=0;r<8;r++){x.fillStyle=r%2?'#c69970':'#b98b63';x.fillRect(0,r*32,256,31);x.strokeStyle='#946d493f';x.beginPath();x.moveTo((r%3)*83,r*32);x.lineTo((r%3)*83,r*32+32);x.stroke();}for(let i=0;i<650;i++){x.strokeStyle=`rgba(90,55,25,${rand()*.1})`;let y=rand()*256;x.beginPath();x.moveTo(rand()*256,y);x.lineTo(rand()*256,y+rand()*2);x.stroke();}}else if(type==='siding'){x.fillStyle='#78815b';x.fillRect(0,0,256,256);for(let i=0;i<8;i++){x.fillStyle='#4d593c';x.fillRect(0,i*32,256,1);x.fillStyle='#a2a97b';x.fillRect(0,i*32+1,256,1);}for(let i=0;i<650;i++){x.fillStyle=`rgba(40,52,27,${rand()*.08})`;x.fillRect(rand()*256,rand()*256,rand()*85,1);}}else{x.fillStyle='#ddcfb4';x.fillRect(0,0,256,256);x.strokeStyle='#b7ac95';x.lineWidth=2;x.strokeRect(1,1,254,254);}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(type==='floor'?4:1,type==='floor'?4:1);t.anisotropy=8;return t;}
 const floorMat=mat('#ffffff',{map:texture('floor')}),green=mat('#ffffff',{map:texture('siding')}),white=mat('#f1eee3'),ivory=mat('#e7dfc8'),wood=mat('#c59b68'),trim=mat('#f4f0e6'),concrete=mat('#aaa99d'),roofmat=mat('#b97d50',{metalness:.35,roughness:.58}),glass=mat('#aac5c7',{transparent:true,opacity:.21,roughness:.16,depthWrite:false}),tile=mat('#ffffff',{map:texture('tile')}),dark=mat('#35483e');
@@ -88,6 +89,10 @@ function mood(){
   const furnished=custom.furniture?.visible && custom.furniture.children.length>0;
   custom.fillLight.intensity=dim?(furnished ? .55 : 1.65):1.5;
  }
+ renderer.toneMappingExposure*=photoExposure;
+ custom?.furniture?.traverse(o=>{if(o.isLight){if(o.userData.photoBase===undefined)o.userData.photoBase=o.intensity;o.intensity=o.userData.photoBase*photoLamp;}});
+ if(custom?.fillLight)custom.fillLight.intensity*=photoLamp;
+ dirty=true;
  $('#timeOfDay').textContent=dusk?'昼景に戻す':'夕景を見る';
 }
 T.DefaultLoadingManager.onLoad=()=>mood();
@@ -519,3 +524,10 @@ if(!custom){
    if(launch.get('view')==='walk')$('#openWalkScan').click();
  }
 }
+
+setupPhotoStudio({
+ renderer,scene,camera,notify:showToast,
+ open:()=>{resetInput();setPanelOpen(false);},
+ adjust:(exposure,lamp)=>{photoExposure=exposure;photoLamp=lamp;mood();},
+ reset:()=>{photoExposure=photoLamp=1;mood();}
+});

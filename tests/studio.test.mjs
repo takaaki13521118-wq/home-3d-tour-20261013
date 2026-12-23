@@ -305,6 +305,22 @@ try {
  $('#tour').click();app.animate(app.prev+16);
  assert.equal(app.mode,'inside');
  assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+ // Light controls are session-only and must never accumulate on redraw.
+ const exposureBefore=app.renderer.toneMappingExposure;
+ $('#photoLamp').value='1';$('#photoExposure').value='1.5';
+ $('#photoExposure').oninput();
+ assert.equal(app.renderer.toneMappingExposure,exposureBefore*1.5);
+ $('#photoExposure').oninput();
+ assert.equal(app.renderer.toneMappingExposure,exposureBefore*1.5);
+ $('#photoReset').click();
+ assert.equal(app.renderer.toneMappingExposure,exposureBefore);
+ const cameraBeforePhoto=app.camera.position.toArray();
+ app.keys.add('w');$('#openPhoto').click();app.animate(app.prev+16);
+ assert.equal($('#photoDialog').open,true);
+ assert.equal(app.keys.size,0);
+ assert.deepEqual(app.camera.position.toArray(),cameraBeforePhoto);
+ $('#closePhoto').click();
+ assert.equal($('#photoDialog').open,false);
  console.log('PASS: cutaway rotation, floor finish, model C and full interior/exterior walls');
  console.log('PASS: current studio entry, real scene/furnishing geometry, safe views, mode/input reset, idle rendering, save/JSON/share/history and import callback');
 } finally {

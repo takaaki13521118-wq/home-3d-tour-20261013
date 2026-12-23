@@ -282,3 +282,16 @@ body.walkMode>header{max-width:calc(100% - 170px)}
 @media(max-height:550px) and (orientation:landscape){
  body:not(.walkMode) #tourNav{left:max(15px,env(safe-area-inset-left));top:76px;transform:none}
 }
+
+#photoDialog{width:min(960px,94vw);max-height:92dvh;overflow:auto;border:0;border-radius:20px;padding:20px;color:#244637}
+#photoDialog::backdrop{background:#0e2927b8}
+#photoDialog .planHeading{position:sticky;top:-20px;background:#fff;padding:8px 0;z-index:1}
+#photoDialog label{display:block;margin:14px 0;font-weight:600}
+#photoDialog input{margin-top:6px}
+#photoDialog p{font-size:13px;line-height:1.6}
+.photoCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.photoCompare figure{margin:0;background:#f2f2ed;border-radius:12px;overflow:hidden}
+.photoCompare figure[hidden]{display:none}
+.photoCompare figcaption{padding:8px;font-weight:600}
+.photoCompare img{display:block;width:100%;height:clamp(180px,40dvh,420px);object-fit:contain}
+#photoDialog button{min-height:44px}
