@@ -278,3 +278,7 @@ body.walkMode>header{max-width:calc(100% - 170px)}
  body.walkMode:active :is(#movePad,#lookControls),
  body.walkMode :is(#movePad,#lookControls):has(:focus-visible){opacity:1}
 }
+
+@media(max-height:550px) and (orientation:landscape){
+ body:not(.walkMode) #tourNav{left:max(15px,env(safe-area-inset-left));top:76px;transform:none}
+}

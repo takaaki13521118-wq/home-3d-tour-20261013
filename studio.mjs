@@ -204,7 +204,6 @@ function buildPlanDesign(d,record=true){
  document.querySelector('header h1').textContent=d.name||'図面から作成';document.querySelector('header p').textContent=`図面モデル ${d.width.toFixed(1)} × ${d.depth.toFixed(1)} m`;
  orbit.maxDistance=Math.max(38,Math.max(d.width,d.depth)*3);camera.far=Math.max(160,orbit.maxDistance*3);
  setMode('cut');
- focusPlan();
  if(record)designHistory.push(d);updateDesignUI();
 }
 function readDesign(){return validateDesign({version:1,name:$('#designName').value,width:+$('#houseWidth').value,depth:+$('#houseDepth').value,height:+$('#houseHeight').value,bedrooms:+$('#bedrooms').value,ratio:+$('#roomRatio').value,side:$('#roomSide').value,roof:$('#roofType').value,wall:$('#wallColor').value,roofColor:$('#roofColor').value});}
@@ -215,7 +214,7 @@ const roomViews={};
 const velocity=new T.Vector2(),lookJoy=new T.Vector2(),padHeld=new Set();
 const joystickControllers=[],padResetters=[];
 function viewerInputBlocked(){return planDialogOpen||!$('#panel').classList.contains('collapsed')||document.querySelectorAll('dialog[open]').length>0;}
-function updateCameraProjection(){camera.fov=mode==='inside'?(camera.aspect<.75?75:68):48;camera.updateProjectionMatrix();}
+function updateCameraProjection(){camera.clearViewOffset();camera.fov=mode==='inside'?(camera.aspect<.75?75:68):48;camera.updateProjectionMatrix();}
 function resetInput(){keys.clear();padHeld.clear();padResetters.forEach(reset=>reset());document.querySelectorAll('[data-key]').forEach(b=>b.classList.remove('pressed'));velocity.set(0,0);lookJoy.set(0,0);joystickControllers.forEach(c=>c.reset());drag=null;}
 const REST_PITCH=-.08,MIN_PITCH=-.65,MAX_PITCH=.4;
 function verticalLookEnabled(){return $('#verticalLook').checked===true;}
@@ -260,7 +259,7 @@ function syncPanelForMode(){document.body.classList.toggle('walkMode',mode==='in
 let toastTimer;function showToast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3200);}
 function indoorLook(){camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);}
 let lastFitFactor=1;
-function fitOverview(reset=false){if(mode==='inside'){lastFitFactor=1;return;}const factor=Math.max(1,.78/camera.aspect),ratio=reset?factor:factor/lastFitFactor;camera.position.sub(orbit.target).multiplyScalar(ratio).add(orbit.target);lastFitFactor=factor;const span=custom?Math.max(custom.d.width,custom.d.depth):10;orbit.maxDistance=Math.max(38,span*3)*factor;orbit.update();}
+function fitOverview(reset=false){if(mode==='cut'&&custom?.d.version===2){focusPlan(reset);return;}if(mode==='inside'){lastFitFactor=1;return;}const factor=Math.max(1,.78/camera.aspect),ratio=reset?factor:factor/lastFitFactor;camera.position.sub(orbit.target).multiplyScalar(ratio).add(orbit.target);lastFitFactor=factor;const span=custom?Math.max(custom.d.width,custom.d.depth):10;orbit.maxDistance=Math.max(38,span*3)*factor;orbit.update();}
 function syncPassWalls(){const button=$('#passWalls');button.hidden=mode!=='inside'||custom?.d.version!==2;$('#walkPlan').hidden=button.hidden;button.setAttribute('aria-pressed',String(passWalls));button.textContent=passWalls?'壁通り抜け：ON':'壁通り抜け：OFF';if(mode==='inside'&&custom?.d.version===2)$('#helpText').textContent=passWalls?'壁を通り抜けて移動できます。通常の歩行に戻すにはOFFにしてください。':'十字キーで歩く／右スティックで回転。別の部屋へは「間取りから移動」も使えます。';if(custom?.wallMaterial){custom.wallMaterial.transparent=false;custom.wallMaterial.opacity=1;custom.wallMaterial.depthWrite=true;custom.wallMaterial.needsUpdate=true;}}
 $('#chooseSpace').onclick=openRooms;$('#visitRooms').onclick=openRooms;
 $('#miniToggle').onclick=()=>{miniMapOpen=!miniMapOpen;refreshNavigation();updateNavigationPosition();};$('#closeSpaces').onclick=()=>$('#spaceDialog').close();$('#spaceDialog').addEventListener('close',()=>{planDialogOpen=false;orbit.enabled=mode!=='inside';});
@@ -388,14 +387,42 @@ function openRooms(){
  }
  $('#spaceDialog').showModal();
 }
-function focusPlan(){
- if(custom?.d.version!==2)return;
- const d=custom.d;
- const height=Math.max(d.depth*1.72,d.width*1.44/camera.aspect);
- camera.position.set(.195*height,.82*height,.56*height);
- orbit.target.set(0,1.03,0);orbit.update();lastFitFactor=Math.max(1,.78/camera.aspect);
+// Fit the perimeter, including the upper windows, between the controls.
+function focusPlan(reset){
+ const {minX,maxX,minZ,maxZ}=custom.space.bounds;
+ const bar=$('#studio').getBoundingClientRect().top;
+ const bottom=bar>0?bar-10:innerHeight-(innerHeight<=500&&innerWidth>innerHeight?64:136);
+ const top=Math.min(innerHeight*.24,camera.aspect<.85?175:innerHeight<=500?48:65);
+ const halfHeight=Math.max(50,(bottom-top)/2);
+ const halfWidth=innerWidth*.46;
+ const shift=innerHeight/2-(top+bottom)/2;
+ camera.setViewOffset(innerWidth,innerHeight,0,shift,innerWidth,innerHeight);
+ const direction=new T.Vector3(.195,.77,.56).normalize();
+ const right=new T.Vector3().crossVectors(camera.up,direction).normalize();
+ const up=new T.Vector3().crossVectors(direction,right);
+ const focal=innerHeight/(2*Math.tan(camera.fov*Math.PI/360));
+ const center=new T.Vector3((minX+maxX)/2,1.03,(minZ+maxZ)/2);
+ let distance=orbit.minDistance;
+ for(const x of [minX,maxX])for(const z of [minZ,maxZ])for(const y of [-.08,F+custom.d.height]){
+  const p=new T.Vector3(x,y,z).sub(center);
+  const extent=Math.max(Math.abs(p.dot(right))/halfWidth,Math.abs(p.dot(up))/halfHeight);
+  distance=Math.max(distance,p.dot(direction)+focal*extent);
+ }
+ orbit.maxDistance=Math.max(38,distance*1.65);
+ camera.far=Math.max(160,orbit.maxDistance*3);
+ camera.updateProjectionMatrix();
+ scene.fog.near=Math.max(35,distance*1.5);scene.fog.far=Math.max(100,distance*3);
+ if(reset||!custom.fitDistance){
+  orbit.target.copy(center);
+  camera.position.copy(center).addScaledVector(direction,distance);
+ }else{
+  // Resizing should retain a manually rotated, panned or zoomed view.
+  camera.position.sub(orbit.target).multiplyScalar(distance/custom.fitDistance).add(orbit.target);
+ }
+ custom.fitDistance=distance;
+ orbit.update();
 }
-$('#axon').onclick=()=>{setMode('cut');focusPlan()};
+$('#axon').onclick=()=>setMode('cut');
 $('#tour').onclick=()=>{
  if(!enter(interiorStartRoom(custom)))return;
  if(custom?.island&&custom.furniture.visible){

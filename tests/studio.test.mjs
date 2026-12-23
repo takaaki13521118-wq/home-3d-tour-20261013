@@ -201,6 +201,20 @@ try {
  assert.equal(app.custom.top.visible,true);assert.equal(app.custom.lid.visible,false);
  $('#axon').click();
  assert.equal(app.custom.high.visible,false);assert.equal(app.custom.top.visible,false);
+ // Project the actual model corners with a perspective camera on rotation.
+ for(const [width,height,bar] of [[390,744,625],[744,390,336],[1100,750,629],[320,568,449]]){
+  globalThis.innerWidth=width;globalThis.innerHeight=height;
+  $('#studio').getBoundingClientRect=()=>({top:bar});
+  events.resize();
+  app.camera.lookAt(app.orbit.target);app.camera.updateMatrixWorld();
+  const {minX,maxX,minZ,maxZ}=app.custom.space.bounds;
+  for(const x of [minX,maxX])for(const z of [minZ,maxZ])for(const y of [-.08,.565+app.custom.d.height]){
+   const ndc=app.camera.position.clone().set(x,y,z).project(app.camera);
+   assert.ok(Math.abs(ndc.x)<.93&&ndc.y<1&&(1-ndc.y)*height/2<bar-8,'initial cutaway clears the screen edges and bottom controls');
+  }
+ }
+ delete $('#studio').getBoundingClientRect;
+ globalThis.innerWidth=1000;globalThis.innerHeight=700;events.resize();
  const sides=()=>Object.keys(app.custom.faces).filter(k=>app.custom.faces[k].visible).sort();
  const orbitTo=(x,z)=>{
   app.camera.position.copy(app.orbit.target);
@@ -230,6 +244,7 @@ try {
   app.enter(id);
   app.animate(app.prev+16);
   assert.deepEqual(sides(),allSides);
+  assert.equal(app.camera.view.enabled,false);
   assert.ok(app.custom.outerDoors.every(part=>part.visible));
   assert.ok(app.allowed(v.p[0],v.p[2]),`safe entry: ${id}`);
   assert.equal(app.custom.high.visible,true);assert.equal(app.custom.lid.visible,true);
