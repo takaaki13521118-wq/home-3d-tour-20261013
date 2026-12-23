@@ -53,7 +53,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
   if(o.material){
    const copy=m=>{
     if(!materials.has(m)){
-     const c=m.clone();c.userData={};
+     const c=m.isMeshLambertMaterial?new T.MeshStandardMaterial({color:m.color,emissive:m.emissive,map:m.map,side:m.side,transparent:m.transparent,opacity:m.opacity,roughness:1}):m.clone();c.userData={};
      if(m.transparent&&m.metalness>.5&&m.opacity<.5)c.userData.houseGlass=true;
      materials.set(m,c);
     }
@@ -66,7 +66,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
  };
  root.children.slice().forEach(walk);
  scene.add(root);
- if(sun){const s=sun.clone();s.name='太陽・仮設定';s.lookAt(sun.target.position);scene.add(s);}
+ if(sun){const s=sun.clone();s.name='太陽・仮設定';s.lookAt(sun.target.position);s.target=new T.Object3D();s.target.position.set(0,0,-1);s.add(s.target);scene.add(s);}
  const view=camera.clone();view.name='アプリの視点';view.userData={
   houseWidth:Math.round(width*1920/Math.max(width,height)),houseHeight:Math.round(height*1920/Math.max(width,height)),
   houseDusk:dusk,houseExposure:Math.log2(Math.max(.01,exposure)),

@@ -319,7 +319,10 @@ try {
  const after=[];app.custom.root.traverse(o=>after.push(o.visible));
  assert.deepEqual(after,visibleBefore,'Blender snapshot cannot reveal or hide source walls');
  assert.deepEqual(geometry(app.custom.d),modelBefore,'Blender export cannot change saved walls');
- await fs.writeFile(path.join(root,'../blender-qa/test.zip'),new Uint8Array(await blenderZip({'house.glb':new Uint8Array([1,2,3]),'finish.py':'# test'}).arrayBuffer()));
+ const zip=new DataView(await blenderZip({'house.glb':new Uint8Array([1,2,3]),'finish.py':'# test'}).arrayBuffer());
+ assert.equal(zip.getUint32(0,true),0x04034b50);
+ assert.equal(zip.getUint32(14,true),0x55bc801d,'known CRC32 for 1,2,3');
+ assert.equal(zip.getUint32(zip.byteLength-22,true),0x06054b50);
  // Light controls are session-only and must never accumulate on redraw.
  const exposureBefore=app.renderer.toneMappingExposure;
  $('#photoLamp').value='1';$('#photoExposure').value='1.5';

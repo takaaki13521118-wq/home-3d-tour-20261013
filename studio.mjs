@@ -1,4 +1,4 @@
-import {setupBlenderExport} from './blender-export.mjs?v=blender1';
+import {setupBlenderExport} from './blender-export.mjs?v=blender2';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';

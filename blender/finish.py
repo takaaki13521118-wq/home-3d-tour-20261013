@@ -65,7 +65,7 @@ def finish(path, output=None, render=None):
             bevel.width = 0.006
             bevel.segments = 2
             bevel.limit_method = 'ANGLE'
-    for material in bpy.data.materials:
+    for material in {slot.material for obj in scene.objects if obj.type == 'MESH' for slot in obj.material_slots if slot.material}:
         if not material.use_nodes:
             continue
         shader = next((n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
@@ -73,8 +73,9 @@ def finish(path, output=None, render=None):
             shader.inputs['Metallic'].default_value = 0
             shader.inputs['Roughness'].default_value = 0.08
             shader.inputs['Alpha'].default_value = 1
-            if 'Transmission Weight' in shader.inputs:
-                shader.inputs['Transmission Weight'].default_value = 1
+            transmission = shader.inputs.get('Transmission Weight') or shader.inputs.get('Transmission')
+            if transmission:
+                transmission.default_value = 1
             shader.inputs['IOR'].default_value = 1.45
     scene["注意"] = "完成イメージ。照明・面取り・ガラスは仮設定です。実寸と間取りは元図を確認してください。"
     bpy.ops.file.pack_all()
