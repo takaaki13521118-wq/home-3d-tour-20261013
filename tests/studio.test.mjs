@@ -64,6 +64,7 @@ try {
  assert.equal(app.mode,'cut');
  assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
  const {updateInterior}=await import(pathToFileURL(path.join(temp,'interior-detail.mjs')).href);
+ assert.doesNotThrow(()=>updateInterior({},'inside',app.camera.position,{},app.renderer),'old designs without furnishings stay usable');
  updateInterior(app.custom,'inside',app.camera.position,{},app.renderer);
  assert.ok(app.custom.shadowLamp?.castShadow,'one local lamp casts real shadows');
  const selected=app.custom.shadowLamp;

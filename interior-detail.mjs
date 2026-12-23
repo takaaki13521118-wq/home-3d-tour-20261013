@@ -10,7 +10,7 @@ function surface(kind){
  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
   seed=(seed*16807)%2147483647;
   const grain=seed/2147483647;
-  const a=kind==='cloth'?165+48*Math.sin(x*Math.PI)*Math.cos(y*Math.PI/2)+grain*20:
+  const a=kind==='cloth'?165+48*Math.sin(x*Math.PI/2)*Math.cos(y*Math.PI/2)+grain*20:
    kind==='plaster'?180+grain*40:
    224+Math.sin(x*.037+2*Math.sin(y*.023))*8+grain*5;
   const i=(y*256+x)*4;image.data[i]=image.data[i+1]=image.data[i+2]=a;image.data[i+3]=255;
@@ -30,7 +30,7 @@ export function updateInterior(model,mode,eye,scene,renderer){
  model.furniture?.updateWorldMatrix(true,true);
  model.furniture?.traverse(o=>{if(o.userData.roomShadow)lamps.push(o);});
  const sorted=lamps.map(o=>({o,d:o.getWorldPosition(new T.Vector3()).distanceToSquared(eye)})).sort((a,b)=>a.d-b.d);
- const next=mode==='inside'&&model.furniture.visible?sorted[0]?.o:null;
+ const next=mode==='inside'&&model.furniture?.visible?sorted[0]?.o:null;
  if(model.shadowLamp!==next){
   if(model.shadowLamp)model.shadowLamp.castShadow=false;
   if(next){next.castShadow=true;next.shadow.mapSize.set(512,512);next.shadow.camera.near=.08;next.shadow.camera.far=6;next.shadow.normalBias=.008;next.shadow.bias=-.0002;next.shadow.needsUpdate=true;}

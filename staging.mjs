@@ -1,6 +1,6 @@
-import {surfaces as M,shadow} from './atmosphere.mjs?v=interior1';
+import {surfaces as M,shadow} from './atmosphere.mjs?v=interior2';
 
-import {cloth,stoneMap} from './interior-detail.mjs?v=interior1';
+import {cloth,stoneMap,plaster} from './interior-detail.mjs?v=interior2';
 import {inPolygon} from './plan-topology.mjs?v=20261213-rooms';
 
 // Decorative, removable furnishing suggestions. The plan and routes stay editable.
@@ -124,7 +124,7 @@ export function stage(model,F,box,mat,T){
   }
   round(.56,.075,0,.41,.51,oak);
   round(.23,.36,0,.21,.51,walnut,.17);
-  b(.26,.045,.21,-.19,.475,.46,stone,.07);
+  b(.30,.018,.22,-.19,.46,.46,teal,.003);b(.28,.022,.21,-.19,.48,.46,stone);b(.30,.007,.22,-.19,.495,.46,teal,.003);
   round(.07,.15,.2,.53,.5,teal,.05);
  }
  function bed(){
@@ -193,7 +193,7 @@ export function stage(model,F,box,mat,T){
    b(.36,.15,.06,x,.83,v+.22,linen,.028);
   }
   round(.132,.099,-.55,1.01,.533,metal,.248);
-  const fruit=fabric('#e9b542');
+  const fruit=fabric('#d6ae41',{roughness:.58,bumpMap:plaster,bumpScale:.0005});
   for(let j=0;j<7;j++){
    const ball=new T.Mesh(new T.SphereGeometry(.075,28,20),j%3===1?leaf2:fruit);
    ball.scale.set(1.3,.82,.88);ball.rotation.z=j*.7;ball.position.set(-.55+Math.cos(j*2.45)*.134,1.071+j*.011,.533+Math.sin(j*2.45)*.134);group.add(ball);

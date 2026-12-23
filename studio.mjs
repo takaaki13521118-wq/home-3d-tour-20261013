@@ -1,10 +1,10 @@
-import {plaster,updateInterior,disposeInterior} from './interior-detail.mjs?v=interior1';
-import {setupBlenderExport} from './blender-export.mjs?v=interior1';
+import {plaster,updateInterior,disposeInterior} from './interior-detail.mjs?v=interior2';
+import {setupBlenderExport} from './blender-export.mjs?v=interior2';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';
-import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=interior1';
-import {stage} from './staging.mjs?v=interior1';
+import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=interior2';
+import {stage} from './staging.mjs?v=interior2';
 import {examplePlan} from './examples.mjs?v=studio1';
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
@@ -103,7 +103,7 @@ T.DefaultLoadingManager.onLoad=()=>mood();
 $('#timeOfDay').onclick=()=>{dusk=!dusk;mood()};
 function customVisibility(m){
  mood();
- custom?.root.traverse(o=>{if(o.userData.outerTree)o.visible=m!=='inside';});
+ custom?.root.traverse(o=>{if(o.userData.outerTree||o.userData.exteriorOnly)o.visible=m!=='inside';});
  document.body.classList.toggle('facade',m==='outside');
  $('#lighting').hidden=m==='cut'||!custom;
 updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=true;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';for(const door of custom.outerDoors??[])door.visible=m==='inside';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}

@@ -42,7 +42,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
  const counterpart=object=>root.children[model.root.children.indexOf(object)];
  if(full){
   for(const g of [model.high,model.top,model.lid,...Object.values(model.faces??{})])if(g)counterpart(g).visible=true;
-  root.traverse(o=>{if(o.userData.planDoor)o.visible=false;if(o.userData.outerTree)o.visible=true;});
+  root.traverse(o=>{if(o.userData.planDoor)o.visible=false;if(o.userData.outerTree||o.userData.exteriorOnly)o.visible=true;});
  }
  if(model.names)counterpart(model.names).visible=false;
  // Never mutate source geometry or materials while preparing an export.
@@ -54,7 +54,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
    const copy=m=>{
     if(!materials.has(m)){
      const c=m.isMeshLambertMaterial?new T.MeshStandardMaterial({color:m.color,emissive:m.emissive,map:m.map,side:m.side,transparent:m.transparent,opacity:m.opacity,roughness:1}):m.clone();c.userData={};
-     if(m.transparent&&m.metalness>.5&&m.opacity<.5)c.userData.houseGlass=true;
+     if(m.userData.houseGlass||(m.transparent&&m.metalness>.5&&m.opacity<.5))c.userData.houseGlass=true;
      materials.set(m,c);
     }
     return materials.get(m);

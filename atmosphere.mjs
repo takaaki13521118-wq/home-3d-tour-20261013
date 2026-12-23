@@ -26,6 +26,7 @@ export const surfaces={
  lamp:finish('#fff4cf',{emissive:0xffb75d,emissiveIntensity:3}),
  curtain:finish('#dccaba',{side:T.DoubleSide})
 };
+surfaces.glass.userData.houseGlass=true;
 const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
 const ctx=canvas.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
 for(const [r,a] of [[0,1],[.35,.69],[.68,.21],[1,0]])grad.addColorStop(r,'rgba(255,255,255,'+a+')');
@@ -187,7 +188,7 @@ export function detailHome(model,F,box,polys){
   b(top,W+.94,.048,D+.94,cx,F+H+.27,cz,M.sash);
   b(top,W+.65,.026,D+.65,cx,F+H+.3,cz,M.base);
  }else for(const p of polys)deck(p,F+H,.2,M.cap,top);
- const garden=new T.Group();high.add(garden);
+ const garden=new T.Group();garden.userData.exteriorOnly=true;high.add(garden);
  const grass=b(garden,140,.1,140,cx,-.12,cz,M.grass);grass.castShadow=false;
  shadow(garden,cx,-.064,cz,W*1.85,D*1.9);
  const entryFace=wallFaceForDoor();
