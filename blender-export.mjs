@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFExporter} from './vendor/GLTFExporter.js';
-import {finishScript,guide} from './blender-assets.mjs';
+import {finishScript,guide} from './blender-assets.mjs?v=blender3';
 
 // Use core glTF meshes so Blender does not need an instancing extension.
 function bake(mesh){
