@@ -268,3 +268,13 @@ body.walkMode #compass{background:#ffffffdf}
 @media(prefers-reduced-motion:reduce){#tourNav button{transition:none}}
 
 body.walkMode>header{max-width:calc(100% - 170px)}
+
+/* Leave the touch targets in place while looking around in landscape. */
+@keyframes restControls{to{opacity:.32}}
+@media(max-height:550px) and (orientation:landscape) and (prefers-reduced-motion:no-preference){
+ body.walkMode:not(:active) :is(#movePad,#lookControls):not(:has(:focus-visible)){
+  animation:restControls .3s ease 3s forwards;
+ }
+ body.walkMode:active :is(#movePad,#lookControls),
+ body.walkMode :is(#movePad,#lookControls):has(:focus-visible){opacity:1}
+}

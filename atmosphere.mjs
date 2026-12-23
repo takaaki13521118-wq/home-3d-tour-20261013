@@ -52,26 +52,125 @@ function skyGradient(dusk){
  texture.colorSpace=T.SRGBColorSpace;texture.mapping=T.EquirectangularReflectionMapping;return texture;
 }
 const daylightSky=skyGradient(false),duskSky=skyGradient(true);
+// A shared indoor reflection map. Three prefilters this once, without
+// capturing the house or rendering a second pass for every frame.
+function roomReflection(){
+ const c=document.createElement('canvas');c.width=512;c.height=256;
+ const g=c.getContext('2d'),wash=g.createLinearGradient(0,0,0,256);
+ for(const [t,color] of [[0,'#f9ecdc'],[.35,'#b9ada1'],[.68,'#887567'],[1,'#624e42']])wash.addColorStop(t,color);
+ g.fillStyle=wash;g.fillRect(0,0,512,256);
+ for(const x of [40,72,272,304,336]){
+  g.fillStyle='#fffaf1';g.fillRect(x,86,28,65);
+ }
+ const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+ map.mapping=T.EquirectangularReflectionMapping;return map;
+}
+const roomMap=roomReflection();
 export function daylight(scene,sun,ambient,renderer,m,dusk){
- const cut=m==='cut',dim=dusk&&!cut;
+ const cut=m==='cut',dim=dusk&&!cut,inside=m==='inside',evening=inside&&dim;
  const ready=sky.image?.width;
  pool.opacity=dim?.53:.155;
  scene.fog.color.set(dim?'#384051':'#c1ccbe');
  scene.backgroundRotation.y=m==='inside'?1.5:-.88;
  scene.background=cut?new T.Color('#edeae4'):m==='inside'&&woodland.image?.width?woodland:dim?duskSky:daylightSky;
  scene.backgroundIntensity=m==='outside'?1:dim?.235:.79;
- scene.environment=ready?sky:null;
- scene.environmentIntensity=cut?.32:dim?.28:.38;
+ scene.environment=inside?roomMap:ready?sky:null;
+ scene.environmentIntensity=inside?(evening?.095:.42):cut?.32:dim?.28:.38;
  ambient.color.set(dim?'#a5bafa':'#fff8ee');
  ambient.groundColor.set(dim?'#e4b1a0':'#dbc6b9');
- ambient.intensity=cut?1.53:dim?.83:1.08;
- sun.color.set(dim?'#ffd0a2':'#ffedcf');sun.intensity=cut?2.05:dim?.56:2.55;
+ ambient.intensity=evening?.38:cut?1.53:dim?.83:1.08;
+ sun.color.set(dim?'#ffd0a2':'#ffedcf');sun.intensity=evening?.15:cut?2.05:dim?.56:2.55;
  sun.position.set(-10,cut?18:dim?5:9,8);
- renderer.toneMappingExposure=cut?.94:dim?1.08:.99;
+ renderer.toneMappingExposure=evening?.76:cut?.94:dim?1.08:.99;
  renderer.shadowMap.needsUpdate=true;
 }
+// Use the same boundary test for the wall, glazing, trim and exterior details.
+// Uncertain interior or diagonal lines stay low in the overview.
+export function wallFace({space,d},w){
+ const {minX,maxX,minZ,maxZ}=space.bounds;
+ const x=(w.x1+w.x2)/2,z=(w.z1+w.z2)/2,t=d.thickness;
+ if(Math.abs(w.x1-w.x2)<.01)return x<minX+t?'west':x>maxX-t?'east':null;
+ if(Math.abs(w.z1-w.z2)<.01)return z<minZ+t?'north':z>maxZ-t?'south':null;
+ return null;
+}
+
+const switchAngle=Math.sin(12*Math.PI/180);
+export function updateCutaway(model,mode,eye,target){
+ if(!model?.faces)return false;
+ const cut=mode==='cut',flat=cut&&model.showFloorPlan;
+ const x=eye.x-target.x,z=eye.z-target.z,len=Math.hypot(x,z);
+ // Use the orbit direction so panning does not swap sides. Keep the last
+ // pair near a quadrant boundary and directly overhead.
+ if(cut&&!flat&&len>.001){
+  if(!model.nearX||Math.abs(x)>switchAngle*len)model.nearX=x<0?'west':'east';
+  if(!model.nearZ||Math.abs(z)>switchAngle*len)model.nearZ=z<0?'north':'south';
+ }
+ let changed=false;
+ for(const key in model.faces){
+  const group=model.faces[key];
+  const visible=!cut||(!flat&&key!==(model.nearX||'east')&&key!==(model.nearZ||'south'));
+  if(group.visible!==visible){group.visible=visible;changed=true;}
+ }
+ return changed;
+}
+
+// Soft contact at baseboards, ceilings and perpendicular returns. All strips
+// sit on the wall faces, so they cannot extend past a concave floor boundary.
+// One vertex-colour mesh, no full-screen pass or per-wall textures.
+const seamMaterial=new T.MeshBasicMaterial({
+ color:0x211812,transparent:true,depthWrite:false,vertexColors:true,
+ side:T.DoubleSide,toneMapped:false,forceSinglePass:true
+});
+function seamShade({d,lid},F){
+ const vertices=[],colors=[],indices=[],H=d.height,r=d.thickness/2;
+ const solid=d.walls.filter(w=>w.kind!=='door');
+ for(const w of d.walls){
+  const dx=w.x2-w.x1,dz=w.z2-w.z1,L=Math.hypot(dx,dz);
+  if(L<.01)continue;
+  const u=dx/L,v=dz/L;
+  // A corner is a perpendicular join, not a break within a straight wall.
+  const corners=[];
+  if(w.kind==='wall')for(const other of solid){
+   const a=other.x2-other.x1,b=other.z2-other.z1;
+   if(Math.abs(a*u+b*v)>.02*Math.hypot(a,b))continue;
+   for(const [x,z] of [[other.x1,other.z1],[other.x2,other.z2]]){
+    const along=(x-w.x1)*u+(z-w.z1)*v;
+    if(Math.abs((x-w.x1)*v-(z-w.z1)*u)>r+.015||along< -r||along>L+r)continue;
+    const side=Math.sign((other.z1+other.z2-2*z)*u-(other.x1+other.x2-2*x)*v);
+    if(!corners.some(c=>c.side===side&&Math.abs(c.along-along)<.01))corners.push({along,side});
+   }
+  }
+  for(const side of [-1,1]){
+   function strip(x,y,across,up,fadeX,fadeY,alpha){
+    if(across+up<.01)return;
+    for(const t of [0,.15,.45,1]){
+     const n=vertices.length/3;
+     for(const k of [0,1]){
+      const dist=x+k*across+fadeX*t,offset=side*(r+.002);
+      vertices.push(w.x1+u*dist-v*offset,F+y+k*up+fadeY*t,w.z1+v*dist+u*offset);
+      colors.push(1,1,1,alpha*(1-t)**2);
+     }
+     if(t>0)indices.push(n-2,n-1,n,n,n-1,n+1);
+    }
+   }
+   strip(0,.074,L,0,0,.26,.23);
+   strip(0,H,L,0,0,w.kind==="window"?-Math.min(.32,H-Math.min(2.32,H-.1)):-.32,.19);
+   for(const c of corners)if(c.side===side)for(const sign of [-1,1]){
+    const x=c.along+sign*r;
+    if(x>0&&x<L)strip(x,.075,0,H-.075,sign*Math.min(.29,sign>0?L-x:x),0,.25);
+   }
+  }
+ }
+ if(!indices.length)return;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,4));g.setIndex(indices);
+ const mesh=new T.Mesh(g,seamMaterial);mesh.name='Wall seams';lid.add(mesh);
+}
+
 export function detailHome(model,F,box,polys){
  const {d,low,high,lid,top,space,root}=model,M=surfaces,H=d.height;
+ seamShade(model,F);
  const {minX,maxX,minZ,maxZ}=space.bounds;
  const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,W=maxX-minX,D=maxZ-minZ;
  const b=(g,w,h,l,x,y,z,m)=>box(w,h,l,x,y,z,m,g);
@@ -91,19 +190,25 @@ export function detailHome(model,F,box,polys){
  const garden=new T.Group();high.add(garden);
  const grass=b(garden,140,.1,140,cx,-.12,cz,M.grass);grass.castShadow=false;
  shadow(garden,cx,-.064,cz,W*1.85,D*1.9);
+ const entryFace=wallFaceForDoor();
+ function wallFaceForDoor(){
+  for(const wall of d.walls)if(wall.kind==='door'){
+   const face=wallFace(model,wall);
+   if(face)return face;
+  }
+ }
+ const frontage=entryFace??(W>=D?'south':'east');
+ const secondary=W>=D?(frontage==='south'?'north':'south'):(frontage==='east'?'west':'east');
  let entry=null;
  for(const w of d.walls){
   const x=(w.x1+w.x2)/2,z=(w.z1+w.z2)/2,L=Math.hypot(w.x1-w.x2,w.z1-w.z2);
-  const az=-Math.atan2(w.z2-w.z1,w.x2-w.x1);
-  const axis=Math.abs(w.x1-w.x2)<.01?1:Math.abs(w.z1-w.z2)<.01?0:-1;
-  const side=axis<0?0:axis?x<minX+d.thickness?-1:x>maxX-d.thickness?1:0:z<minZ+d.thickness?-1:z>maxZ-d.thickness?1:0;
-  const line=new T.Group();line.position.set(x,F,z);line.rotation.y=side?(axis?Math.PI/2*side:side>0?0:Math.PI):az;
-  high.add(line);
+  const face=wallFace(model,w);
+  if(!face)continue;
+  const axis=Number(face==='east'||face==='west'),side=face==='west'||face==='north'?-1:1;
+  const line=new T.Group();line.position.set(x,F,z);line.rotation.y=axis?Math.PI/2*side:side>0?0:Math.PI;
+  // Entry steps and path belong with the garden, never in the cutaway.
+  (w.kind==='door'?high:model.faces[face]).add(line);
   const at=(...args)=>b(line,...args);
-  if(w.kind!=='door'){
-   const shade=shadow(low,x,F+.009,z,L*1.68,.72);shade.rotation.order='YXZ';shade.rotation.y=az;
-  }
-  if(!side)continue;
   const out=d.thickness/2;
   if(w.kind==='window'){
    if(L>1.23)at(.044,Math.min(H-.1,2.32)-.85,.105,0,(Math.min(H-.1,2.32)+.85)/2,0,M.sash);
@@ -118,7 +223,7 @@ export function detailHome(model,F,box,polys){
     }
    }
   }
-  if(w.kind==='wall'&&L>.56){
+  if(w.kind==='wall'&&L>.56&&(face===frontage||face===secondary)){
    const accent=L>2.2||L<1.1;
    if(accent){
     at(L,H,.034,0,H/2,out+.021,M.cedar);
@@ -167,17 +272,39 @@ export function detailHome(model,F,box,polys){
  }
  plantGarden(garden,box,minX,maxX,minZ,maxZ,entry);
 }
-const foliage=new T.MeshLambertMaterial();
+const foliage=new T.MeshLambertMaterial({side:T.DoubleSide});
+// A folded blade with a tapered tip. Reuse the same eight triangles per leaf
+// as the old octahedron, with smooth normals instead of flat facets.
+function leafShape(){
+ const shape=new T.BufferGeometry();
+ shape.setAttribute('position',new T.Float32BufferAttribute([
+  0,-1,0, -.64,-.45,.12, 0,-.45,.48, .64,-.45,.12,
+  -.78,.18,.14, 0,.18,.52, .78,.18,.14, 0,1,-.6
+ ],3));
+ shape.setIndex([0,2,1,0,3,2,1,2,4,4,2,5,2,3,5,5,3,6,4,5,7,5,6,7]);
+ shape.computeVertexNormals();return shape;
+}
 function plantGarden(g,box,x1,x2,z1,z2,entry){
  let seed=164;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
- const cards=[],tmp=new T.Object3D(),colors=[];
+ const cards=[],tmp=new T.Object3D(),colors=[],trunks=[],shades=[];
+ function instance(geometry,material,matrices){
+  if(!matrices.length){geometry.dispose();return}
+  const mesh=new T.InstancedMesh(geometry,material,matrices.length);
+  matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+  g.add(mesh);
+ }
+ function groundShadow(x,z,size){
+  const plane=new T.Object3D();plane.position.set(x,-.06,z);
+  plane.rotation.x=-Math.PI/2;plane.scale.set(size,size,1);
+  plane.updateMatrix();shades.push(plane.matrix);
+ }
  function bush(x,y,z,r,h,n){
   for(let j=0;j<n;j++){
    const a=rand()*6.28,u=Math.sqrt(rand()),v=Math.sqrt(1-u*u);
    tmp.position.set(x+Math.sin(a)*u*r,y+v*h*(.48+rand()*.57),z+Math.cos(a)*u*r);
    tmp.rotation.set(rand()*1.9,a,rand()*1.9-1);
    const s=.09+r*.104;
-   tmp.scale.set(s*(.4+rand()*.4),s*(1+rand()),s*.33);
+   tmp.scale.set(s*(.67+rand()*.5),s*(1+rand()),s*.48);
    tmp.updateMatrix();cards.push(tmp.matrix.clone());
    colors.push(new T.Color().setHSL(.19+rand()*.08,.23+rand()*.36,.035+v*.08+rand()*.095));
   }
@@ -191,7 +318,7 @@ function plantGarden(g,box,x1,x2,z1,z2,entry){
    if(entry&&entry.axis===Number(!along)&&sign===entry.side&&Math.abs(u-(along?entry.x:entry.z))<1.9)continue;
    const [x,z]=pt(u,.68+rand()*.28);
    bush(x,-.05,z,.4+rand()*.23,.25+rand()*.55,58);
-   shadow(g,x,-.06,z,1.8,1.8);
+   groundShadow(x,z,1.8);
   }
   for(let j=0;j<7;j++){
    const u=start-4+rand()*(len+8);
@@ -200,17 +327,17 @@ function plantGarden(g,box,x1,x2,z1,z2,entry){
    if(entry&&entry.axis===Number(!along)&&sign===entry.side&&Math.abs(u-(along?entry.x:entry.z))<2)continue;
    const [x,z]=pt(u,4+rand()*5);
    const height=3.9+rand()*4.4;
-   const trunk=new T.Mesh(new T.CylinderGeometry(.054,.16,height,9),surfaces.bark);
-   trunk.position.set(x,height/2-.1,z);g.add(trunk);
+   const trunk=new T.Object3D();trunk.scale.set(1,height,1);
+   trunk.position.set(x,height/2-.1,z);trunk.updateMatrix();trunks.push(trunk.matrix);
    for(let k=0;k<5;k++){
     const a=k*2.4,xx=Math.sin(a)*1.25,zz=Math.cos(a)*1.25,y=height-.85+rand()*1.56;
     const v=new T.Vector3(xx,y-height*.52,zz);
-    const branch=new T.Mesh(new T.CylinderGeometry(.023,.075,v.length(),6),surfaces.bark);
+    const branch=new T.Object3D();branch.scale.set(.45,v.length(),.45);
     branch.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.clone().normalize());
-    branch.position.set(x+xx*.5,height*.52+v.y*.5,z+zz*.5);g.add(branch);
+    branch.position.set(x+xx*.5,height*.52+v.y*.5,z+zz*.5);branch.updateMatrix();trunks.push(branch.matrix);
     bush(x+xx,y-.51,z+zz,1.36,1.6,135);
    }
-   shadow(g,x,-.06,z,6,6);
+   groundShadow(x,z,6);
   }
  }
  for(let i=0;i<36;i++){
@@ -218,7 +345,9 @@ function plantGarden(g,box,x1,x2,z1,z2,entry){
   const h=1.82+rand()*4.6;
   bush(u,-.17,z1-6-rand()*4,2.97,h,132);
  }
- const leaves=new T.InstancedMesh(new T.OctahedronGeometry(1),foliage,cards.length);
+ instance(new T.CylinderGeometry(.054,.16,1,8),surfaces.bark,trunks);
+ instance(new T.PlaneGeometry(),shade,shades);
+ const leaves=new T.InstancedMesh(leafShape(),foliage,cards.length);
  cards.forEach((m,i)=>{leaves.setMatrixAt(i,m);leaves.setColorAt(i,colors[i])});
  leaves.receiveShadow=true;g.add(leaves);
 }

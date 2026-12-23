@@ -86,7 +86,7 @@ try {
  // Rotation must use the same portrait field of view as entering a room there.
  const rotatedPosition=app.camera.position.toArray(),rotatedLook=app.camera.quaternion.toArray();
  globalThis.innerWidth=390;globalThis.innerHeight=744;events.resize();
- assert.equal(app.camera.fov,83);
+ assert.equal(app.camera.fov,75);
  assert.deepEqual(app.camera.position.toArray(),rotatedPosition);
  assert.deepEqual(app.camera.quaternion.toArray(),rotatedLook);
  globalThis.innerWidth=1000;globalThis.innerHeight=700;events.resize();
@@ -201,8 +201,36 @@ try {
  assert.equal(app.custom.top.visible,true);assert.equal(app.custom.lid.visible,false);
  $('#axon').click();
  assert.equal(app.custom.high.visible,false);assert.equal(app.custom.top.visible,false);
+ const sides=()=>Object.keys(app.custom.faces).filter(k=>app.custom.faces[k].visible).sort();
+ const orbitTo=(x,z)=>{
+  app.camera.position.copy(app.orbit.target);
+  app.camera.position.x+=x;app.camera.position.z+=z;app.camera.position.y+=10;
+  app.animate(app.prev+16);
+  return sides();
+ };
+ const allSides=['east','north','south','west'];
+ assert.ok(app.custom.lid.getObjectByName('Wall seams'));
+ assert.ok(Object.values(app.custom.faces).every(g=>g.children.length));
+ assert.deepEqual(orbitTo(1,1),['north','west']);
+ assert.deepEqual(orbitTo(-.176,1),['north','west'],'hold on a 10° reversal');
+ assert.deepEqual(orbitTo(-.3,1),['east','north']);
+ assert.deepEqual(orbitTo(-1,-1),['east','south']);
+ assert.deepEqual(orbitTo(1,-1),['south','west']);
+ assert.deepEqual(orbitTo(0,0),['south','west'],'overhead keeps the last pair');
+ app.custom.showFloorPlan=true;
+ assert.deepEqual(orbitTo(1,1),[],'keep the source drawing readable');
+ app.custom.showFloorPlan=false;
+ assert.deepEqual(orbitTo(1,1),['north','west']);
+ assert.ok(app.custom.outerDoors.every(part=>!part.visible));
+ assert.equal(app.custom.solids,walls);
+ assert.deepEqual(geometry(app.custom.d),original);
+ const wood=()=>app.custom.low.children.find(o=>o.material?.bumpMap);
+ const confirmedOak=wood().material;
  for(const [id,v] of Object.entries(app.custom.views)){
   app.enter(id);
+  app.animate(app.prev+16);
+  assert.deepEqual(sides(),allSides);
+  assert.ok(app.custom.outerDoors.every(part=>part.visible));
   assert.ok(app.allowed(v.p[0],v.p[2]),`safe entry: ${id}`);
   assert.equal(app.custom.high.visible,true);assert.equal(app.custom.lid.visible,true);
  }
@@ -241,6 +269,28 @@ try {
  $('#tour').click();
  assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
  assert.equal($('#otherView').hidden,true);
+ const provisional=geometry(original);
+ delete provisional.roomsReviewed;
+ globalThis.studioImportHooks.onBuild(provisional);
+ const deck=wood();
+ assert.equal(deck.material,confirmedOak,'one oak finish across review states');
+ const {position,uv}=deck.geometry.attributes;
+ for(let i=0;i<uv.count;i++){
+  assert.ok(Math.abs(uv.getX(i)-deck.position.x-position.getX(i))<.0001);
+  assert.ok(Math.abs(uv.getY(i)+deck.position.z+position.getZ(i))<.0001);
+ }
+ const {makePlanDesign}=await import(pathToFileURL(path.join(temp,'plan-core.mjs')).href);
+ const f=JSON.parse(await fs.readFile(path.join(root,'tests/fixtures/house-c-review.json'),'utf8'));
+ const c=makePlanDesign(f.lines,f.source.w,f.source.h,{name:'見本C',width:f.width,depth:f.width*f.aspect});
+ globalThis.studioImportHooks.onBuild(c);
+ assert.equal(app.custom.d.name,c.name);
+ assert.deepEqual(orbitTo(-1,-1),['east','south']);
+ $('#facade').click();app.animate(app.prev+16);
+ assert.deepEqual(sides(),allSides);
+ $('#tour').click();app.animate(app.prev+16);
+ assert.equal(app.mode,'inside');
+ assert.ok(app.allowed(app.camera.position.x,app.camera.position.z));
+ console.log('PASS: cutaway rotation, floor finish, model C and full interior/exterior walls');
  console.log('PASS: current studio entry, real scene/furnishing geometry, safe views, mode/input reset, idle rendering, save/JSON/share/history and import callback');
 } finally {
  await fs.rm(temp,{recursive:true,force:true});
