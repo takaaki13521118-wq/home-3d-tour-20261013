@@ -11,17 +11,17 @@ function tex(url,repeat=1){
 const sky=tex('./materials/sky.webp'),woodland=tex('./materials/garden.webp');
 woodland.mapping=T.EquirectangularReflectionMapping;
 sky.mapping=T.EquirectangularReflectionMapping;
-const oak=tex('./materials/oak.webp',.30);
+const oak=tex('./materials/oak.webp',.48);
 const wood=tex('./materials/walnut.webp');
 const lawn=tex('./materials/lawn.webp',32);
 function finish(color,extra){return new T.MeshStandardMaterial({color,roughness:.72,...extra})}
 export const surfaces={
- floor:finish('#ffe9d7',{map:oak,roughness:.53,bumpMap:oak,bumpScale:.017}),
+ floor:finish('#ffe9d7',{map:oak,roughness:.48,bumpMap:oak,bumpScale:.0008}),
  cedar:finish('#ffdab1',{map:wood,roughness:.53}),
  sash:finish('#292929',{metalness:.45,roughness:.38}),
  base:finish('#8d8880'),cap:finish('#3e4142',{metalness:.28}),
  brass:finish('#c0985f',{metalness:.7,roughness:.33}),
- milk:finish('#eee9dd'),glass:finish('#93afb7',{metalness:.66,roughness:.12,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:2.3}),
+ milk:finish('#eee9dd'),glass:finish('#93afb7',{metalness:.12,roughness:.12,transparent:true,opacity:.24,depthWrite:false,envMapIntensity:2.3}),
  grass:finish('#77a77d',{map:lawn}),bark:finish('#504538'),
  lamp:finish('#fff4cf',{emissive:0xffb75d,emissiveIntensity:3}),
  curtain:finish('#dccaba',{side:T.DoubleSide})
@@ -78,10 +78,10 @@ export function daylight(scene,sun,ambient,renderer,m,dusk){
  scene.environmentIntensity=inside?(evening?.095:.42):cut?.32:dim?.28:.38;
  ambient.color.set(dim?'#a5bafa':'#fff8ee');
  ambient.groundColor.set(dim?'#e4b1a0':'#dbc6b9');
- ambient.intensity=evening?.38:cut?1.53:dim?.83:1.08;
+ ambient.intensity=evening?.20:cut?1.53:inside?.48:dim?.83:1.08;
  sun.color.set(dim?'#ffd0a2':'#ffedcf');sun.intensity=evening?.15:cut?2.05:dim?.56:2.55;
  sun.position.set(-10,cut?18:dim?5:9,8);
- renderer.toneMappingExposure=evening?.76:cut?.94:dim?1.08:.99;
+ renderer.toneMappingExposure=evening?.88:cut?.94:inside?1.05:dim?1.08:.99;
  renderer.shadowMap.needsUpdate=true;
 }
 // Use the same boundary test for the wall, glazing, trim and exterior details.
@@ -290,6 +290,7 @@ function plantGarden(g,box,x1,x2,z1,z2,entry){
  function instance(geometry,material,matrices){
   if(!matrices.length){geometry.dispose();return}
   const mesh=new T.InstancedMesh(geometry,material,matrices.length);
+  if(material===surfaces.bark)mesh.userData.outerTree=true;
   matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
   g.add(mesh);
  }
@@ -349,7 +350,7 @@ function plantGarden(g,box,x1,x2,z1,z2,entry){
  instance(new T.PlaneGeometry(),shade,shades);
  const leaves=new T.InstancedMesh(leafShape(),foliage,cards.length);
  cards.forEach((m,i)=>{leaves.setMatrixAt(i,m);leaves.setColorAt(i,colors[i])});
- leaves.receiveShadow=true;g.add(leaves);
+ leaves.userData.outerTree=true;leaves.receiveShadow=true;g.add(leaves);
 }
 
 

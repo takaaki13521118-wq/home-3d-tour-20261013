@@ -1,9 +1,10 @@
-import {setupBlenderExport} from './blender-export.mjs?v=blender3';
+import {plaster,updateInterior,disposeInterior} from './interior-detail.mjs?v=interior1';
+import {setupBlenderExport} from './blender-export.mjs?v=interior1';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';
-import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=blender1';
-import {stage} from './staging.mjs?v=blender1';
+import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=interior1';
+import {stage} from './staging.mjs?v=interior1';
 import {examplePlan} from './examples.mjs?v=studio1';
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
@@ -22,7 +23,7 @@ try{renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:false});}
 renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<=700?1.65:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;document.body.prepend(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color('#e5ebe2');scene.fog=new T.Fog('#e5ebe2',35,100);
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.035,160);const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.085;orbit.minDistance=5;orbit.maxDistance=38;orbit.maxPolarAngle=Math.PI*.49;
-let dirty=true,dusk=false,photoExposure=1,photoLamp=1; const ambient=new T.HemisphereLight(0xffffff,0xb8b19b,1.9);scene.add(ambient);const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.035;scene.add(sun);scene.add(sun.target);
+let dirty=true,dusk=false,photoExposure=1,photoLamp=1; const ambient=new T.HemisphereLight(0xffffff,0xb8b19b,1.9);scene.add(ambient);const sun=new T.DirectionalLight(0xfff1d5,2.3);sun.position.set(-9,18,9);sun.castShadow=true;const shadowSize=innerWidth<=700?1024:2048;sun.shadow.mapSize.set(shadowSize,shadowSize);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});sun.shadow.normalBias=.012;scene.add(sun);scene.add(sun.target);
 const mat=(c,extra={})=>new T.MeshStandardMaterial({color:c,roughness:.8,...extra});
 function texture(type){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let seed=35;const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};if(type==='floor'){x.fillStyle='#bd8e63';x.fillRect(0,0,256,256);for(let r=0;r<8;r++){x.fillStyle=r%2?'#c69970':'#b98b63';x.fillRect(0,r*32,256,31);x.strokeStyle='#946d493f';x.beginPath();x.moveTo((r%3)*83,r*32);x.lineTo((r%3)*83,r*32+32);x.stroke();}for(let i=0;i<650;i++){x.strokeStyle=`rgba(90,55,25,${rand()*.1})`;let y=rand()*256;x.beginPath();x.moveTo(rand()*256,y);x.lineTo(rand()*256,y+rand()*2);x.stroke();}}else if(type==='siding'){x.fillStyle='#78815b';x.fillRect(0,0,256,256);for(let i=0;i<8;i++){x.fillStyle='#4d593c';x.fillRect(0,i*32,256,1);x.fillStyle='#a2a97b';x.fillRect(0,i*32+1,256,1);}for(let i=0;i<650;i++){x.fillStyle=`rgba(40,52,27,${rand()*.08})`;x.fillRect(rand()*256,rand()*256,rand()*85,1);}}else{x.fillStyle='#ddcfb4';x.fillRect(0,0,256,256);x.strokeStyle='#b7ac95';x.lineWidth=2;x.strokeRect(1,1,254,254);}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(type==='floor'?4:1,type==='floor'?4:1);t.anisotropy=8;return t;}
 const floorMat=mat('#ffffff',{map:texture('floor')}),green=mat('#ffffff',{map:texture('siding')}),white=mat('#f1eee3'),ivory=mat('#e7dfc8'),wood=mat('#c59b68'),trim=mat('#f4f0e6'),concrete=mat('#aaa99d'),roofmat=mat('#b97d50',{metalness:.35,roughness:.58}),glass=mat('#aac5c7',{transparent:true,opacity:.21,roughness:.16,depthWrite:false}),tile=mat('#ffffff',{map:texture('tile')}),dark=mat('#35483e');
@@ -85,6 +86,7 @@ $('#floorPlanToggle').onclick = () => {
  updateFloorPlanView(mode);
 };
 function mood(){
+ if(custom)custom.needsProbe=true;
  daylight(scene,sun,ambient,renderer,mode,dusk);
  if(custom?.fillLight){
   const dim=mode==='inside'&&dusk;
@@ -101,10 +103,11 @@ T.DefaultLoadingManager.onLoad=()=>mood();
 $('#timeOfDay').onclick=()=>{dusk=!dusk;mood()};
 function customVisibility(m){
  mood();
+ custom?.root.traverse(o=>{if(o.userData.outerTree)o.visible=m!=='inside';});
  document.body.classList.toggle('facade',m==='outside');
  $('#lighting').hidden=m==='cut'||!custom;
 updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=true;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';for(const door of custom.outerDoors??[])door.visible=m==='inside';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}
-function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
+function disposeCustom(){disposeInterior(custom);resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
 function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
  const W=d.width/2,D=d.depth/2,C=d.height;
  const b=(w,h,dep,x,y,z,m=white,g=low)=>box(w,h,dep,x,y,z,m,g);
@@ -121,7 +124,7 @@ function buildDesign(input,record=true){const d=validateDesign(input);if(record&
 function buildPlanDesign(d,record=true){
  const space=planSpaces(d),spawn=planSpawn(d);if(!spawn)throw Error('室内に立てる床がありません。壁の数・厚さ・寸法を見直してください。');
  disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);
- const wallMaterial=mat(d.wall),owned=new Set([wallMaterial]);
+ const wallMaterial=mat(d.wall,{roughness:.92,bumpMap:plaster,bumpScale:.0005}),owned=new Set([wallMaterial]);
  custom={d,space,root,low,high,top,lid,names,owned,wallMaterial,solids:planSolids(d),rooms:[],views:{planWalk:{p:[spawn.x,F+1.58,spawn.z],yaw:0,name:'図面の室内'}}};passWalls=false;
  // Separate upper walls before batching. Garden, ceiling lights and upper
  // partitions stay in high. The four perimeter groups are independent.
@@ -297,6 +300,7 @@ function allowed(x,z){if(custom?.d.version===2){const b=custom.space.bounds;if(x
 const lastPosition=new T.Vector3(),lastRotation=new T.Quaternion();
 let inputWasBlocked=false;
 let prev=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.05);prev=now;const blocked=viewerInputBlocked();if(blocked&&!inputWasBlocked){resetInput();cutStart=null;}inputWasBlocked=blocked;orbit.enabled=mode!=='inside'&&!blocked;joystickControllers.forEach(c=>c.update(dt));if(mode==='inside'&&!blocked){updateStickLook(dt);const keyForward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),keySide=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);const padX=Number(padHeld.has('d'))-Number(padHeld.has('a')),padY=Number(padHeld.has('s'))-Number(padHeld.has('w'));const {forward,side}=walkingVector(keyForward,keySide,padX,padY),speed=+$('#walkSpeed').value;const alpha=1-Math.exp(-22*dt);velocity.x+=(( -Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed-velocity.x)*alpha;velocity.y+=((-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed-velocity.y)*alpha;const next=slideMove(camera.position.x,camera.position.z,velocity.x*dt,velocity.y*dt,allowed);camera.position.x=next.x;camera.position.z=next.z;indoorLook();updateCurrentRoom();}else if(!blocked)orbit.update();
+ if(updateInterior(custom,mode,camera.position,scene,renderer))dirty=true;
  if(updateCutaway(custom,mode,camera.position,orbit.target))renderer.shadowMap.needsUpdate=true;
  const dir=new T.Vector3();camera.getWorldDirection(dir);$('#compass').style.transform=`rotate(${Math.atan2(dir.x,-dir.z)}rad)`;if(dirty||renderer.shadowMap.needsUpdate||!lastPosition.equals(camera.position)||!lastRotation.equals(camera.quaternion)){
  dirty=false;renderer.render(scene,camera);updateNavigationPosition();

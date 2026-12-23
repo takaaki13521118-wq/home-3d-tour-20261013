@@ -63,6 +63,12 @@ try {
  assert.equal(app.custom.d.name,examplePlan(1).name);
  assert.equal(app.mode,'cut');
  assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
+ const {updateInterior}=await import(pathToFileURL(path.join(temp,'interior-detail.mjs')).href);
+ updateInterior(app.custom,'inside',app.camera.position,{},app.renderer);
+ assert.ok(app.custom.shadowLamp?.castShadow,'one local lamp casts real shadows');
+ const selected=app.custom.shadowLamp;
+ updateInterior(app.custom,'outside',app.camera.position,{},app.renderer);
+ assert.equal(selected.castShadow,false,'outside view disables indoor shadow map');
  const original=geometry(app.custom.d);
  const walls=app.custom.solids;
  assert.equal($('#homeDialog').open,true,'starts on the home dashboard');

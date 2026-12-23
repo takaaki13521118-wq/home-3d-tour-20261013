@@ -1,5 +1,6 @@
-import {surfaces as M,shadow} from './atmosphere.mjs?v=blender1';
+import {surfaces as M,shadow} from './atmosphere.mjs?v=interior1';
 
+import {cloth,stoneMap} from './interior-detail.mjs?v=interior1';
 import {inPolygon} from './plan-topology.mjs?v=20261213-rooms';
 
 // Decorative, removable furnishing suggestions. The plan and routes stay editable.
@@ -8,7 +9,7 @@ export function stage(model,F,box,mat,T){
  root.add(furniture);
  if(!d.roomsReviewed)return furniture;
  const fabric=(color,extra)=>{const m=mat(color,extra);owned.add(m);return m};
- const oak=M.cedar,walnut=fabric('#482b20'),stone=fabric('#f6ecda'),teal=fabric('#647168'),linen=fabric('#e4cfb5'),clay=fabric('#bf663e'),metal=fabric('#292c30'),leaf=fabric('#54744c'),leaf2=fabric('#84955f'),shade=fabric('#ffdd9f',{emissive:0xffb361,emissiveIntensity:.48});
+ const oak=M.cedar,walnut=fabric('#482b20'),stone=fabric('#eee8dc',{roughness:.3,bumpMap:stoneMap,bumpScale:.0006}),teal=fabric('#647168',{roughness:.88,bumpMap:cloth,bumpScale:.0008}),linen=fabric('#d9cdbc',{roughness:.94,bumpMap:cloth,bumpScale:.0006}),clay=fabric('#bf663e'),metal=fabric('#292c30'),leaf=fabric('#54744c'),leaf2=fabric('#84955f'),shade=fabric('#ffdd9f',{emissive:0xffb361,emissiveIntensity:.48});
  const occupied=[];
  const rooms=d.annotations.filter(a=>a.polygon).map(a=>{
   const p=a.polygon;
@@ -20,10 +21,10 @@ export function stage(model,F,box,mat,T){
  let group;
  function b(w,h,d,x,y,z,m,r=0){
   const mesh=box(w,h,d,x,y,z,m,group);
-  if(!r)return mesh;
+  if(!r){if(Math.min(w,h,d)<.04||w*h*d<.004)return mesh;r=Math.min(.008,w*.16,h*.16,d*.16);}
   r=Math.min(r,w*.48,h*.48,d*.48);
   mesh.geometry.dispose();
-  const g=mesh.geometry=new T.BoxGeometry(w,h,d,8,8,8);
+  const g=mesh.geometry=new T.BoxGeometry(w,h,d,r>.03?6:2,r>.03?6:2,r>.03?6:2);
   const half=new T.Vector3(w/2-r,h/2-r,d/2-r),lo=half.clone().negate();
   const {position:p,normal:n}=g.attributes;
   for(let i=0;i<p.count;i++){
@@ -45,22 +46,44 @@ export function stage(model,F,box,mat,T){
  }
  function light(x,y,z,power){
   const bulb=new T.PointLight(0xffcf91,power,4.7,2);
-  bulb.position.set(x,y,z);group.add(bulb);
+  bulb.userData.roomShadow=power>=2.6;bulb.position.set(x,y,z);group.add(bulb);
  }
  function round(r,h,x,y,z,m,top=r){
-  const mesh=new T.Mesh(new T.CylinderGeometry(top,r,h,20),m);
+  const mesh=new T.Mesh(new T.CylinderGeometry(top,r,h,40),m);
   mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);return mesh;
  }
  function plant(x,z){
-  round(.18,.39,x,.2,z,stone,.24);
-  for(let i=0;i<8;i++){
-   const a=i*2.4;
-   const stem=new T.Mesh(new T.SphereGeometry(1,8,6),i%2?leaf:leaf2);
-   stem.scale.set(.085,.28+.04*(i%4),.055);
-   stem.position.set(x+.12*Math.sin(a),.58+.04*(i%4),z+.12*Math.cos(a));
-   stem.rotation.order='YXZ';stem.rotation.y=a;stem.rotation.x=.4+(i%3)*.25;
-   group.add(stem);
+  round(.19,.36,x,.18,z,stone,.23);
+  const rim=new T.Mesh(new T.TorusGeometry(.226,.012,8,40),stone);
+  rim.rotation.x=Math.PI/2;rim.position.set(x,.36,z);group.add(rim);
+  round(.212,.016,x,.354,z,walnut);
+  for(let i=0;i<15;i++){
+   const a=i*2.399,h=.43+(i%5)*.09;
+   const top=new T.Vector3(x+.22*Math.sin(a),h+.26,z+.22*Math.cos(a));
+   pipe([new T.Vector3(x,.35,z),new T.Vector3(x+.06*Math.sin(a),h,z+.06*Math.cos(a)),top],.004,leaf,9);
+   const geometry=new T.PlaneGeometry(.15,.32,6,12);
+   const pos=geometry.attributes.position;
+   for(let k=0;k<pos.count;k++){
+    const u=pos.getX(k),v=pos.getY(k),t=(v+.16)/.32;
+    pos.setXYZ(k,u*Math.sin(Math.PI*t)**.6,v,.055*Math.sin(Math.PI*t)+.025*Math.abs(u/.075));
+   }
+   geometry.computeVertexNormals();
+   const material=(i%2?leaf:leaf2).clone();material.side=T.DoubleSide;owned.add(material);
+   const mesh=new T.Mesh(geometry,material);mesh.position.copy(top);mesh.rotation.set(-.6,a,Math.sin(a)*.25);
+   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
+ }
+ function pipe(points,r,material,segments=20){
+  const mesh=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),segments,r,8,false),material);
+  mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);return mesh;
+ }
+ function cup(x,y,z,material){
+  const profile=[[.047,0],[.058,.006],[.061,.10],[.064,.123],[.060,.127],[.055,.122],[.052,.016],[0,.016]].map(([r,h])=>new T.Vector2(r,h));
+  const mesh=new T.Mesh(new T.LatheGeometry(profile,40),material);
+  mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+  const handle=new T.Mesh(new T.TorusGeometry(.033,.008,8,24,Math.PI*1.7),material);
+  handle.position.set(x+.067,y+.066,z);handle.rotation.z=-Math.PI*.85;group.add(handle);
+  round(.052,.002,x,y+.103,z,walnut);
  }
  function place(room,w,h,make,preferred=0,side=.5){
   const l=(room.left-.5)*d.width,r=(room.right-.5)*d.width,n=(room.top-.5)*d.depth,s=(room.bottom-.5)*d.depth;
@@ -82,7 +105,7 @@ export function stage(model,F,box,mat,T){
  }
  function lounge(){
   model.seating=group.position.clone();
-  light(.22,1.925,.22,3.75);
+  light(.22,1.925,.22,6);
   round(.058,.05,.204,.609,.5,leaf,.026);
   for(let i=0;i<8;i++){
    const twig=round(.008,.22,.2+.056*Math.cos(2.4*i),.69,.5+.056*Math.sin(2.4*i),leaf,.024);
@@ -133,10 +156,9 @@ export function stage(model,F,box,mat,T){
   }
   b(2.66,.057,.698,0,.885,z,stone,.014);
   b(.72,.014,.39,.08,.918,z,steel,.006);
-  b(.65,.017,.335,.08,.921,z,metal,.007);
-  round(.03,.34,.08,1.09,z-.22,steel);
-  b(.045,.048,.237,.08,1.25,z-.117,steel,.017);
-  round(.024,.075,.08,1.22,z-.013,steel);
+  b(.59,.07,.292,.08,.896,z,steel,.06);b(.48,.012,.20,.08,.906,z,metal,.035);
+  pipe([new T.Vector3(.08,.93,z-.22),new T.Vector3(.08,1.22,z-.22),new T.Vector3(.08,1.29,z-.12),new T.Vector3(.08,1.24,z+.01)],.016,steel,28);
+  round(.026,.045,.08,.95,z-.22,steel);b(.012,.055,.05,.13,.99,z-.22,steel,.005);
   b(.58,.015,.49,-.91,.922,z,metal);
   for(const x of [-1.05,-.78])for(const v of [-.12,.12])round(.102,.007,x,.934,z+v,steel);
   for(let j=0;j<3;j++){
@@ -166,32 +188,34 @@ export function stage(model,F,box,mat,T){
    }
    const ring=new T.Mesh(new T.TorusGeometry(.219,.012,6,24),M.brass);
    ring.position.set(x,.235,v);ring.rotation.x=Math.PI/2;group.add(ring);
-   round(.232,.068,x,.614,v,oak);round(.212,.082,x,.685,v,linen,.203);
+   round(.222,.04,x,.635,v,walnut);b(.43,.092,.39,x,.69,v,linen,.044);
+   pipe([new T.Vector3(x-.20,.65,v+.14),new T.Vector3(x-.19,.84,v+.22),new T.Vector3(x,.88,v+.25),new T.Vector3(x+.19,.84,v+.22),new T.Vector3(x+.20,.65,v+.14)],.013,M.brass);
+   b(.36,.15,.06,x,.83,v+.22,linen,.028);
   }
   round(.132,.099,-.55,1.01,.533,metal,.248);
   const fruit=fabric('#e9b542');
   for(let j=0;j<7;j++){
-   const ball=new T.Mesh(new T.SphereGeometry(.075,14,10),j%3===1?leaf2:fruit);
-   ball.position.set(-.55+Math.cos(j*2.45)*.134,1.071+j*.011,.533+Math.sin(j*2.45)*.134);group.add(ball);
+   const ball=new T.Mesh(new T.SphereGeometry(.075,28,20),j%3===1?leaf2:fruit);
+   ball.scale.set(1.3,.82,.88);ball.rotation.z=j*.7;ball.position.set(-.55+Math.cos(j*2.45)*.134,1.071+j*.011,.533+Math.sin(j*2.45)*.134);group.add(ball);
   }
   b(.53,.03,.315,.56,.973,.547,oak,.014);
   for(const x of [.453,.655]){
-   round(.068,.127,x,1.052,.552,stone,.081);round(.065,.008,x,1.115,.552,walnut);
+   cup(x,.988,.552,stone);
   }
   for(const x of [-.723,.723])pendant(x,.42,1.842);
-  light(0,1.735,.413,3.3);
+  light(0,1.735,.413,9.5);
   shadow(group,0,.019,1.01,3.55,1.46);
   model.island=group;
  }
  function dining(){
   b(1.52,.07,.83,0,.74,0,oak,.026);
-  pendant(0,0,1.76);light(0,1.64,0,2.6);
+  pendant(0,0,1.76);light(0,1.64,0,7);
   for(const x of [-.48,.48])for(const z of [-.28,.28]){
    b(.06,.72,.06,x,.36,z,walnut);
    const sign=Math.sign(z);
    b(.43,.089,.44,x,.45,sign*.65,linen,.04);b(.43,.345,.084,x,.692,sign*.86,teal,.04).rotation.x=sign*.12;
    round(.147,.019,x,.79,z,stone);round(.102,.012,x,.805,z,linen);
-   round(.042,.108,x+.19,.835,z,teal,.046);
+   cup(x+.19,.79,z,stone);
    for(const a of [-.15,.15])for(const e of [-.15,.15])round(.024,.45,x+a,.22,sign*.65+e,walnut);
   }
   round(.12,.25,0,.91,0,teal,.065);

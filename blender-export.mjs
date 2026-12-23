@@ -42,7 +42,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
  const counterpart=object=>root.children[model.root.children.indexOf(object)];
  if(full){
   for(const g of [model.high,model.top,model.lid,...Object.values(model.faces??{})])if(g)counterpart(g).visible=true;
-  root.traverse(o=>{if(o.userData.planDoor)o.visible=false;});
+  root.traverse(o=>{if(o.userData.planDoor)o.visible=false;if(o.userData.outerTree)o.visible=true;});
  }
  if(model.names)counterpart(model.names).visible=false;
  // Never mutate source geometry or materials while preparing an export.
