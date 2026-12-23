@@ -61,8 +61,9 @@ export function setupPhotoStudio({renderer,scene,camera,open,adjust,reset,notify
  $('#photoSave').onclick=()=>{
   try{
    const data=captureFrame(renderer,scene,camera,size());
+   preview.src=data;
    const a=document.createElement('a');a.href=data;a.download='住宅3D_完成イメージ.png';a.click();
-   status.textContent='PNGの保存を開始しました。最長辺2560px、縦横比は現在の画面と同じです。';
+   status.textContent='高解像度の画像を表示し、PNGの保存を開始しました（最長辺2560px）。携帯で保存されない場合は、上の画像を長押ししてください。';
   }catch{status.textContent='高解像度で保存できませんでした。標準画質をお試しください。';}
  };
  $('#photoSaveStandard').onclick=()=>{
