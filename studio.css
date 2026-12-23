@@ -63,7 +63,7 @@ body.walkMode #movePad,body.walkMode #lookControls{bottom:calc(97px + env(safe-a
 .mapTools{flex-wrap:wrap}
 #mapDialog button{background:#e7ede9}
 @media(max-width:480px){
- body>header{left:14px;top:15px;max-width:calc(100% - 116px)}
+ body>header{left:14px;top:15px;max-width:calc(100% - 173px)}
  body>header h1{font-size:17px}
  #studio button{font-size:13px;padding:7px}
  #togglePanel{right:12px}
