@@ -1,5 +1,5 @@
 import {plaster,updateInterior,disposeInterior} from './interior-detail.mjs?v=interior2';
-import {setupBlenderExport} from './blender-export.mjs?v=interior2';
+import {setupBlenderExport} from './blender-export.mjs?v=daylight1';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
 import {setupScan} from './scan.mjs?v=scan1';
@@ -538,4 +538,4 @@ setupPhotoStudio({
  reset:()=>{photoExposure=photoLamp=1;mood();}
 });
 
-setupBlenderExport(()=>({model:custom,camera,sun,dusk,exposure:photoExposure,width:innerWidth,height:innerHeight}),()=>{resetInput();setPanelOpen(false);});
+setupBlenderExport(()=>({model:custom,camera,sun,dusk,exposure:photoExposure,width:innerWidth,height:innerHeight,floorElevation:F}),()=>{resetInput();setPanelOpen(false);});

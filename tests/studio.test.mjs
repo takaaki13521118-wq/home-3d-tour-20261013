@@ -326,6 +326,17 @@ try {
  const after=[];app.custom.root.traverse(o=>after.push(o.visible));
  assert.deepEqual(after,visibleBefore,'Blender snapshot cannot reveal or hide source walls');
  assert.deepEqual(geometry(app.custom.d),modelBefore,'Blender export cannot change saved walls');
+ const lamp=new (await import(pathToFileURL(path.join(temp,'three-test.mjs')).href)).PointLight(0xffffff,0);
+ app.custom.root.add(lamp);
+ const lit=makeBlenderScene({model:app.custom,camera:app.camera,full:true,floorElevation:.565});
+ const daylightCamera=lit.scene.children.find(o=>o.isCamera);
+ const exportedWindows=JSON.parse(daylightCamera.userData.houseWindows);
+ assert.ok(exportedWindows.length>0,'exterior windows retain lighting metadata');
+ assert.ok(exportedWindows.every(w=>w.width>0&&w.height>0&&Math.hypot(w.nx,w.nz)===1));
+ let off=false;lit.scene.traverse(o=>{if(o.isPointLight&&o.userData.houseLightPower===0)off=true;});
+ assert.ok(off,'zero power must survive Blender conversion');
+ assert.equal(lamp.userData.houseLightPower,undefined,'export metadata stays on the clone');
+ lit.dispose();lamp.removeFromParent();
  const zip=new DataView(await blenderZip({'house.glb':new Uint8Array([1,2,3]),'finish.py':'# test'}).arrayBuffer());
  assert.equal(zip.getUint32(0,true),0x04034b50);
  assert.equal(zip.getUint32(14,true),0x55bc801d,'known CRC32 for 1,2,3');

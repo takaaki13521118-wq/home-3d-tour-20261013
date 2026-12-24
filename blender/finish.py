@@ -2,7 +2,43 @@
 import bpy
 import sys
 import argparse
+import json
+import math
+from mathutils import Vector
 from pathlib import Path
+
+def window_lighting(scene, camera, dusk):
+    """Editable daylight presets at confirmed exterior openings, never new walls."""
+    try:
+        windows = json.loads(camera.get('houseWindows', '[]'))
+    except (ValueError, TypeError):
+        return 0
+    if not isinstance(windows, list):
+        return 0
+    count = 0
+    for window in windows[:200]:
+        try:
+            values = [float(window[k]) for k in ('x', 'y', 'z', 'nx', 'nz', 'width', 'height')]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in values):
+            continue
+        x, y, z, nx, nz, width, height = values
+        if not (.1 < width < 30 and .1 < height < 10 and .99 < math.hypot(nx, nz) < 1.01):
+            continue
+        data = bpy.data.lights.new('窓からの光・仮設定', 'AREA')
+        data.shape = 'RECTANGLE'
+        data.size, data.size_y = width * .92, height * .92
+        data.energy = min(600, width * height * (12 if dusk else 95))
+        data.color = (.65, .76, 1) if dusk else (.90, .95, 1)
+        light = bpy.data.objects.new(data.name, data)
+        scene.collection.objects.link(light)
+        normal = Vector((nx, -nz, 0))
+        light.location = Vector((x, -z, y)) + normal * .04
+        light.rotation_euler = normal.to_track_quat('-Z', 'Y').to_euler()
+        light['注意'] = '採光の演出用。原図の照度や方位を測定した値ではありません。'
+        count += 1
+    return count
 
 def finish(path, output=None, render=None):
     path = Path(path).resolve()
@@ -16,10 +52,16 @@ def finish(path, output=None, render=None):
     bpy.ops.scene.new(type='NEW')
     scene = bpy.context.scene
     scene.name = "住宅3D・Cycles完成イメージ"
-    bpy.ops.import_scene.gltf(filepath=str(path))
+    importer = {'filepath': str(path)}
+    spec_units = 'export_import_convert_lighting_mode' in bpy.ops.import_scene.gltf.get_rna_type().properties
+    if spec_units:
+        importer['export_import_convert_lighting_mode'] = 'SPEC'
+    bpy.ops.import_scene.gltf(**importer)
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 128
+    scene.cycles.samples = 256
     scene.cycles.use_denoising = True
+    scene.cycles.adaptive_threshold = .01
+    scene.cycles.sample_clamp_indirect = 8
     scene.cycles.max_bounces = 8
     scene.cycles.transmission_bounces = 8
     scene.render.image_settings.file_format = 'PNG'
@@ -43,15 +85,20 @@ def finish(path, output=None, render=None):
         if settings.get("houseDusk", False):
             background.inputs['Strength'].default_value = 0.035
         scene.view_settings.exposure = float(settings.get("houseExposure", 0))
+        scene['窓の仮光源数'] = window_lighting(scene, settings, settings.get('houseDusk', False))
     for o in scene.objects:
         if o.type == 'LIGHT':
             if o.data.type == 'SUN':
                 o.data.angle = 0.065
+                # Blender's glTF SPEC importer divides illuminance by 683.
+                # New exports carry viewer values, independent of importer mode.
+                o.data.energy = float(o.get('houseLightPower', o.data.energy * (683 if spec_units else 1)))
             elif o.data.type == 'POINT':
                 # The viewer uses artistic values. Use a warm, soft area
                 # emitter as an explicit, editable architectural preset.
+                source = float(o.get('houseLightPower', o.data.energy * (683 / (4 * math.pi) if spec_units else 1)))
                 o.data.type = 'AREA'
-                o.data.energy = max(40, min(260, o.data.energy * 35))
+                o.data.energy = max(0, min(350, source * 35))
                 o.data.shape = 'DISK'
                 o.data.size = 0.4
                 # An area light emits along local -Z. Point lamps hang overhead.
@@ -65,7 +112,8 @@ def finish(path, output=None, render=None):
             bevel.width = 0.006
             bevel.segments = 2
             bevel.limit_method = 'ANGLE'
-    for material in {slot.material for obj in scene.objects if obj.type == 'MESH' for slot in obj.material_slots if slot.material}:
+    materials = {slot.material for obj in scene.objects if obj.type == 'MESH' for slot in obj.material_slots if slot.material}
+    for material in materials:
         if not material.use_nodes:
             continue
         shader = next((n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
@@ -78,7 +126,10 @@ def finish(path, output=None, render=None):
                 transmission.default_value = 1
             shader.inputs['IOR'].default_value = 1.45
     scene["注意"] = "完成イメージ。照明・面取り・ガラスは仮設定です。実寸と間取りは元図を確認してください。"
-    bpy.ops.file.pack_all()
+    # Do not pack or inspect images belonging to the owner's other scenes.
+    for image in {node.image for material in materials if material.use_nodes for node in material.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image}:
+        if not image.packed_file:
+            image.pack()
     if output:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(output).resolve()))
     if render:

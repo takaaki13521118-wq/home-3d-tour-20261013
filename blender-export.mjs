@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFExporter} from './vendor/GLTFExporter.js';
-import {finishScript,guide} from './blender-assets.mjs?v=blender3';
+import {finishScript,guide} from './blender-assets.mjs?v=daylight1';
 
 // Use core glTF meshes so Blender does not need an instancing extension.
 function bake(mesh){
@@ -35,7 +35,7 @@ function bake(mesh){
  result.position.copy(mesh.position);result.quaternion.copy(mesh.quaternion);result.scale.copy(mesh.scale);result.name=mesh.name;
  result.userData={...mesh.userData};return result;
 }
-export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure=1,width=1920,height=1080}){
+export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure=1,width=1920,height=1080,floorElevation}){
  if(!model?.root)throw Error('家を読み込んでから書き出してください。');
  const scene=new T.Scene(),root=model.root.clone(true);
  scene.name='住宅3D・完成イメージ';
@@ -49,6 +49,7 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
  const materials=new Map(),owned=[];
  const walk=o=>{
   if(!o.visible||o.isSprite||o.userData.housePreviewOnly){o.removeFromParent();return;}
+  if(o.isLight)o.userData.houseLightPower=o.intensity;
   if(o.isInstancedMesh){const baked=bake(o);o.parent.add(baked);o.removeFromParent();owned.push(baked.geometry);o=baked;}
   if(o.material){
    const copy=m=>{
@@ -66,12 +67,26 @@ export function makeBlenderScene({model,camera,sun,full=true,dusk=false,exposure
  };
  root.children.slice().forEach(walk);
  scene.add(root);
- if(sun){const s=sun.clone();s.name='太陽・仮設定';s.lookAt(sun.target.position);s.target=new T.Object3D();s.target.position.set(0,0,-1);s.add(s.target);scene.add(s);}
+ if(sun){const s=sun.clone();s.name='太陽・仮設定';s.userData={...s.userData,houseLightPower:sun.intensity};s.lookAt(sun.target.position);s.target=new T.Object3D();s.target.position.set(0,0,-1);s.add(s.target);scene.add(s);}
  const view=camera.clone();view.name='アプリの視点';view.userData={
   houseWidth:Math.round(width*1920/Math.max(width,height)),houseHeight:Math.round(height*1920/Math.max(width,height)),
   houseDusk:dusk,houseExposure:Math.log2(Math.max(.01,exposure)),
   houseShiftY:camera.view?.enabled?-camera.view.offsetY/camera.view.fullHeight:0
  };
+ // Preserve semantic exterior windows rather than guessing from furniture meshes.
+ // Values use the viewer's axes; finish.py converts glTF Y-up to Blender Z-up.
+ if(model.d.version===2&&model.space?.bounds&&Number.isFinite(floorElevation)){
+  const {minX,maxX,minZ,maxZ}=model.space.bounds,t=model.d.thickness;
+  const windows=[];
+  for(const w of model.d.walls.filter(w=>w.kind==='window')){
+   const x=(w.x1+w.x2)/2,z=(w.z1+w.z2)/2,vertical=Math.abs(w.x1-w.x2)<.01;
+   const nx=vertical?(x<minX+t?1:x>maxX-t?-1:0):0;
+   const nz=!vertical?(z<minZ+t?1:z>maxZ-t?-1:0):0;
+   const bottom=.85,top=Math.min(model.d.height-.1,2.32),width=Math.hypot(w.x2-w.x1,w.z2-w.z1);
+   if((nx||nz)&&top>bottom&&width>.1)windows.push({x,z,y:floorElevation+(bottom+top)/2,nx,nz,width,height:top-bottom});
+  }
+  view.userData.houseWindows=JSON.stringify(windows);
+ }
  // Model camera, textures, lights and meshes are all embedded into the GLB.
  view.clearViewOffset();scene.add(view);scene.updateMatrixWorld(true);
  return {scene,dispose(){owned.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};

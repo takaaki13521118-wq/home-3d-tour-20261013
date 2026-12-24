@@ -17,3 +17,5 @@ blender --background --factory-startup --python finish.py -- --input house.glb -
 
 既存の出力ファイルには上書きしません。現在のBlenderシーンを削除せず、新しいシーンを追加します。
 Three.js GLTFExporter r170を利用しています。ライセンスはvendor/LICENSE-three.txt。BlenderとglTFでは一部の材質・影・背景の表現が異なります。
+
+仕上げ設定はCycles256サンプルとデノイズです。外周の窓の位置がある新しい書き出しには、窓から入る面光源を追加します。光量と方位は演出用の仮設定で、照度測定ではありません。Blender側で各光源を選んで調整できます。旧ZIPでは窓の追加光源は作りません。光量0で書き出した照明は消灯を維持します。
