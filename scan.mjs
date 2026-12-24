@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {reconstruct,encodeCloud,decodeCloud} from './scan-core.mjs?v=scan1';
 import {demoFrames} from './scan-demo.mjs?v=scan1';
+import {openVideoFile,seekVideoFrame} from './video-input.mjs?v=video1';
 
 function size(width,height){
   const scale=Math.min(1,512/Math.max(width,height));
@@ -50,24 +51,20 @@ async function photos(files,signal){
   }
   return {w,h,frames};
 }
-async function movie(file,signal,report){
-  const v=document.createElement('video'),url=URL.createObjectURL(file);
-  v.muted=true;v.playsInline=true;v.preload='auto';
+async function movie(file,signal,report,v,onPlaybackBlocked){
+  let opened;
   try{
-    const ready=waitFor(v,'loadedmetadata',signal);
-    v.src=url;v.load();
-    await ready;
+    opened=await openVideoFile(v,file,signal,{onPlaybackBlocked});
+    v.controls=false;
     if(!Number.isFinite(v.duration)||v.duration<.5)throw Error('2〜5秒ほどの動画を選んでください。');
     const {w,h}=size(v.videoWidth,v.videoHeight),frames=[];
     for(let i=0;i<7;i++){
       report('動画を読み込み中 '+(i+1)+' / 7');
-      const sought=waitFor(v,'seeked',signal);
-      v.currentTime=.04+(Math.min(v.duration,6)-.12)*i/6;
-      await sought;
+      await seekVideoFrame(v,.04+(Math.min(v.duration,6)-.12)*i/6,signal);
       frames.push(snapshot(v,w,h));
     }
     return {w,h,frames};
-  }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url);}
+  }finally{opened?.close();}
 }
 
 function estimate(data,signal,report){
@@ -147,9 +144,9 @@ function pointViewer($,OrbitControls){
 
 export function setupScan($,OrbitControls){
   const dialog=$('#scanDialog'),status=$('#scanStatus');
-  let job=null,last=null,draw;
+  let job=null,last=null,draw,selected=null;
   function show(section,message=''){
-    for(const id of ['Intro','Busy','Result'])$('#scan'+id).hidden=section!==id;
+    for(const id of ['Intro','Busy','Result','Selected'])$('#scan'+id).hidden=section!==id;
     status.textContent=message;
     if(section==='Intro')$('#scanIntro').before(status);else $('#scanBusy').after(status);
     $('#scanResume').hidden=section!=='Intro'||!last;
@@ -157,12 +154,31 @@ export function setupScan($,OrbitControls){
   }
   function stop(){
     if(job){job.abort();job=null;show('Intro');}
+    clearSelected();
   }
+  function clearSelected(){if(selected)selected.input.value='';selected=null;}
   $('#homeScan').onclick=()=>{dialog.showModal();dialog.scrollTop=0;};
   $('#scanClose').onclick=()=>{stop();dialog.close();};
   dialog.addEventListener('cancel',stop);
+  dialog.addEventListener('close',clearSelected);
   $('#scanStop').onclick=stop;
-  $('#scanAgain').onclick=()=>show('Intro');
+  $('#scanAgain').onclick=()=>{clearSelected();show('Intro');};
+  function chooseVideo(input){
+    if(job)return;
+    $('#scanUseVideo').disabled=false;
+    selected={input,files:[]};input.value='';
+    $('#scanSelectedInfo').textContent='動画を選んで戻ったら「選んだ動画を読み込む」を押してください。';
+    show('Selected','動画の選択画面を開きます。');input.click();
+  }
+  $('#scanUseVideo').onclick=()=>{
+    if(job)return;
+    const files=Array.from(selected?.input.files||[]);if(!files.length&&selected)files.push(...selected.files);
+    if(!files.length){status.textContent='動画を受け取れていません。「動画を選び直す」から、写真アプリに保存済みの動画を選んでください。';return;}
+    const button=$('#scanUseVideo');button.disabled=true;
+    start('movie',files).finally(()=>{if(!job)button.disabled=false;});
+  };
+  $('#scanChooseAgain').onclick=()=>{if(selected)chooseVideo(selected.input)};
+  $('#scanSelectedBack').onclick=()=>{if(selected)selected.input.value='';selected=null;show(last?'Result':'Intro');};
   $('#scanResume').onclick=()=>show('Result');
   $('#scanClear').onclick=()=>{
     last=null;
@@ -183,6 +199,9 @@ export function setupScan($,OrbitControls){
     const {signal}=job;
     const report=s=>{if(!signal.aborted)status.textContent=s;};
     show('Busy','撮影データを準備中…');
+    const imported=$('#scanImportVideo'),play=$('#scanImportPlay');
+    imported.hidden=kind!=='movie';play.hidden=true;
+    play.onclick=()=>{imported.play().then(()=>{if(!signal.aborted)play.hidden=true}).catch(()=>report('動画を再生できません。「動画を選ぶ」から保存済みの動画でお試しください。'));};
     try{
       let cloud,info;
       const thumbs=[];
@@ -191,7 +210,8 @@ export function setupScan($,OrbitControls){
         cloud=decodeCloud(await files[0].arrayBuffer());
         info='保存した点群';
       }else{
-        const data=kind==='demo'?demoFrames():kind==='photos'?await photos(files,signal):await movie(files[0],signal,report);
+        if(kind==='movie')report('動画を受け取りました。映像を読み込んでいます…');
+        const data=kind==='demo'?demoFrames():kind==='photos'?await photos(files,signal):await movie(files[0],signal,report,imported,()=>{if(!signal.aborted){play.hidden=false;report('「タップして動画を読み込む」を押してください。');}});
         if(signal.aborted)return;
         const {frames,w,h}=data;
         try{cloud=await estimate(data,signal,report);}
@@ -215,15 +235,21 @@ export function setupScan($,OrbitControls){
       $('#scanInfo').textContent=info+' ・ '+(cloud.xyz.length/3).toLocaleString('ja-JP')+'点。奥行き色は手前が暖色、奥が寒色です。';
       last=cloud;
     }catch(err){
-      if(!signal.aborted)show('Intro',err.message);
-    }finally{if(!signal.aborted)job=null;}
+      if(!signal.aborted)show(kind==='movie'?'Selected':'Intro',err.message);
+    }finally{if(!signal.aborted){imported.hidden=true;play.hidden=true;play.onclick=null;job=null;}}
   }
   for(const [button,input,kind] of [['Capture','CameraFile','movie'],['Movie','MovieFile','movie'],['Photos','ImageFiles','photos'],['Load','CloudFile','cloud']]){
     const field=$('#scan'+input);
-    $('#scan'+button).onclick=()=>field.click();
+    $('#scan'+button).onclick=()=>{if(kind==='movie')chooseVideo(field);else{field.value='';field.click();}};
     field.onchange=()=>{
-      const files=Array.from(field.files);field.value='';
-      if(files.length)start(kind,files);
+      const files=Array.from(field.files);
+      if(kind==='movie'){
+        if(job)return;
+        $('#scanUseVideo').disabled=false;
+        selected={input:field,files};show('Selected',files.length?'動画を受け取りました。':'動画を受け取れませんでした。');
+        $('#scanSelectedInfo').textContent=files.length?files.length+'本・合計 '+(files.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB。次のボタンで映像を読み込みます。':'写真アプリに動画を保存してから、もう一度選んでください。';return;
+      }
+      if(files.length)return start(kind,files).finally(()=>{field.value=''});
     };
   }
   $('#scanDemo').onclick=()=>start('demo');

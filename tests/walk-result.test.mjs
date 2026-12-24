@@ -28,7 +28,7 @@ globalThis.Worker=class{
 };
 const flush=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
 try{
- for(const file of ['walk.mjs','walk-core.mjs','walk-quality.mjs','walk-levels.mjs','walk-surfaces.mjs'])await fs.copyFile(path.join(root,file),path.join(temp,file));
+ for(const file of ['walk.mjs','walk-core.mjs','walk-quality.mjs','walk-levels.mjs','walk-surfaces.mjs','video-input.mjs'])await fs.copyFile(path.join(root,file),path.join(temp,file));
  let code=await fs.readFile(path.join(temp,'walk.mjs'),'utf8');
  code=code.replace(/from '\.\/walk-photos.mjs[^']*'/,"from './photos.mjs'").replace(/from '\.\/walk-archive.mjs[^']*'/,"from './archive.mjs'").replace(/from '\.\/walk-media.mjs[^']*'/,"from './media.mjs'").replace(/from '\.\/walk-view.mjs[^']*'/,"from './view.mjs'");
  code=code.replace(/from '\.\/walk-package.mjs[^']*'/,'from '+JSON.stringify(pathToFileURL(path.join(root,'walk-package.mjs')).href));
@@ -39,6 +39,12 @@ try{
  await fs.writeFile(path.join(temp,'view.mjs'),'export const photoViewer=()=>{};export const drawCloud=globalThis.resultDoubles.draw;export const drawPlan=()=>{};export const moveView=()=>{};export const download=globalThis.resultDoubles.download;');
  const {openWalk}=await import(pathToFileURL(path.join(temp,'walk.mjs')).href);
  openWalk($,class{});await flush();
+ $('#wkMovie').click();assert.equal($('#wkSelected').hidden,false,'returning from native picker has a visible next action');
+ $('#wkUseVideo').click();assert.match($('#wkStatus').textContent,/受け取れていません/);
+ $('#wkFile').files=[new Blob(['silent video'],{type:'video/mp4'})];$('#wkFile').onchange();
+ assert.match($('#wkStatus').textContent,/受け取りました/);assert.match($('#wkSelectedInfo').textContent,/1本/);
+ assert.equal(calls.length,0,'file handoff waits for an explicit in-page reading gesture');
+ $('#wkSelectedBack').click();assert.equal($('#wkIntro').hidden,false);
  const jpeg=new Blob([Uint8Array.from([255,216,255,192,0,17,8,1,224,2,128,3,1,17,0,2,17,0,3,17,0,255,217])],{type:'image/jpeg'});
  const data={files:Array(39).fill(jpeg),aspect:4/3,seconds:16,breaks:[]};
  const file=await encodeCapture(data);

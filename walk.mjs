@@ -5,22 +5,13 @@ import {inspectObjects,createFilmExport} from './walk-media.mjs?v=film1';
 import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=tracking1';
 import {assessScan,preferScan,frameCandidate} from './walk-quality.mjs?v=tracking1';
 import {encodeCapture,decodeCapture} from './walk-package.mjs?v=tracking1';
+import {openVideoFile,seekVideoFrame} from './video-input.mjs?v=video1';
 import {photoViewer,drawCloud,drawPlan,download,moveView} from './walk-view.mjs?v=iris2';
 
 const stages={features:'目印を抽出',matching:'共通する目印を照合',focal:'レンズを推定',pass:'立体形状を検証',register:'カメラ位置を推定',ba:'位置と奥行きを調整'};
 const delay=t=>new Promise(r=>setTimeout(r,t));
 const jpeg=canvas=>new Promise((ok,fail)=>canvas.toBlob(blob=>blob?ok(blob):fail(Error('画像を保存できません。')),'image/jpeg',.91));
 
-function waitVideo(video,type,signal){
-  return new Promise((ok,fail)=>{
-    const finish=e=>{
-      clearTimeout(timer);video.removeEventListener(type,finish);video.removeEventListener('error',finish);signal.removeEventListener('abort',finish);
-      if(e?.type===type)ok();else fail(Error('動画を読み込めません。通常のカメラで撮影した、再生できる動画を選んでください。'));
-    };
-    const timer=setTimeout(finish,16000);
-    video.addEventListener(type,finish);video.addEventListener('error',finish);signal.addEventListener('abort',finish);
-  });
-}
 function grabber(video){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   const w=video.videoWidth,h=video.videoHeight,k=Math.min(1,960/Math.max(w,h));
@@ -100,11 +91,11 @@ function solve(files,dim,signal,progress,breaks,photos,previous,detailed=false){
 }
 
 export function openWalk($,OrbitControls){
-  const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video');
-  let task,stream,url,finishLive,cloud,gs=null,currentQuality=null,detach=()=>{};
+  const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video'),importVideo=el('ImportVideo');
+  let task,stream,finishLive,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
   const status=s=>el('Status').textContent=s;
   const page=key=>{
-    for(const k of ['Intro','Capture','Busy','Result'])el(k).hidden=k!==key;
+    for(const k of ['Intro','Capture','Busy','Result','Selected'])el(k).hidden=k!==key;
     el('Cancel').hidden=!['Capture','Busy'].includes(key);
     dialog.scrollTop=0;
   };
@@ -112,7 +103,7 @@ export function openWalk($,OrbitControls){
     detach();detach=()=>{};finishLive=null;
     stream?.getTracks().forEach(t=>t.stop());stream=null;
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
-    if(url)URL.revokeObjectURL(url);url=null;
+    importRelease();importRelease=()=>{};el('ImportStage').hidden=true;el('ImportPlay').hidden=true;
   }
   let pending=null,version=0;
   async function refresh(){
@@ -163,14 +154,15 @@ export function openWalk($,OrbitControls){
   function reset(msg=''){
     pending?.abort();pending=null;version++;
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;currentQuality=null;
+    selectedVideo=null;
     el('Retry').onclick=el('CaptureSave').onclick=null;el('Quality').hidden=true;
     el('RecoverySave').hidden=true;el('RecoverySave').onclick=null;
     for(const id of ['Pause','Red','Add','Append','Save','Height','Detect','Film','Play','Rewind','Png','Ply','Shell','Train','More','Export','Seek','2D','3D','GS'])el(id).onclick=el(id).oninput=null;
     el('NewPhotos').onchange=el('PhotoPlus').onclick=null;
     el('Images').value=el('NewPhotos').value='';
-    el('Extra').onchange=null;el('Extra').value='';
+    el('Extra').onchange=null;
     el('Objects').replaceChildren();el('Pause').onclick=null;
-    el('Screen').replaceChildren();el('Links').replaceChildren();el('Spaces').replaceChildren();el('Levels').replaceChildren();el('File').value='';page('Intro');status(msg);
+    el('Screen').replaceChildren();el('Links').replaceChildren();el('Spaces').replaceChildren();el('Levels').replaceChildren();page('Intro');status(msg);
     if(dialog.open)refresh();else el('Drafts').replaceChildren();
     if(msg)el('Status').scrollIntoView({block:'nearest'});
   }
@@ -179,15 +171,33 @@ export function openWalk($,OrbitControls){
     if(!el('Capture').hidden)cancel('画面が閉じたためカメラを停止しました。');
     if(gs?.training)el('Train').click();
   };
-  dialog.onclose=()=>{reset();document.removeEventListener('visibilitychange',visibility)};
+  dialog.onclose=()=>{reset();el('File').value=el('Extra').value='';document.removeEventListener('visibilitychange',visibility)};
   el('Close').onclick=()=>dialog.close();
   el('Cancel').onclick=()=>cancel();el('Again').onclick=()=>reset();
   el('Finish').onclick=()=>{if(finishLive){el('Finish').disabled=true;finishLive()}};
   el('Start').onclick=()=>run('live');
   el('Photos').onclick=()=>el('Images').click();
   el('Images').onchange=e=>{const files=Array.from(e.target.files);if(files.length)run('photos',files)};
-  el('Movie').onclick=()=>el('File').click();
-  el('File').onchange=e=>{const files=Array.from(e.target.files);if(files.length)run('movie',files)};
+  function chooseVideo(input,base=null){
+    if(gs?.training)el('Train').click();
+    selectedVideo={input,files:[],base};input.value='';page('Selected');
+    el('SelectedInfo').textContent='動画を選んで戻ったら「選んだ動画を読み込む」を押してください。';status('動画の選択画面を開きます。');input.click();
+  }
+  function acceptVideo(input,base=null){
+    const files=Array.from(input.files);selectedVideo={input,files,base};page('Selected');
+    status(files.length?'動画を受け取りました。':'動画を受け取れませんでした。');
+    el('SelectedInfo').textContent=files.length?files.length+'本・合計 '+(files.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB。次のボタンで映像を読み込みます。':'写真アプリに動画を保存してから、もう一度選んでください。';
+  }
+  el('Movie').onclick=()=>chooseVideo(el('File'));
+  el('File').onchange=()=>acceptVideo(el('File'));
+  el('UseVideo').onclick=()=>{
+    if(!el('Busy').hidden)return;
+    const files=Array.from(selectedVideo?.input.files||[]);if(!files.length&&selectedVideo)files.push(...selectedVideo.files);
+    if(!files.length){status('動画を受け取れていません。「動画を選び直す」から保存済みの動画を選んでください。');return;}
+    const {base}=selectedVideo;run('movie',files,base);
+  };
+  el('ChooseAgain').onclick=()=>{if(selectedVideo)chooseVideo(selectedVideo.input,selectedVideo.base)};
+  el('SelectedBack').onclick=()=>{const base=selectedVideo?.base;if(selectedVideo)selectedVideo.input.value='';selectedVideo=null;page(base?'Result':'Intro');status('動画の選択を取り消しました。');};
   el('Try').onclick=()=>run('demo');
   el('StairDemo').onclick=()=>run('stairs');
   el('FoldDemo').onclick=()=>run('fold');
@@ -281,28 +291,29 @@ export function openWalk($,OrbitControls){
     if(clips.length>4)throw Error('動画を4本以内に絞ってください。');
     async function open(file){
       signal.throwIfAborted();
-      url=URL.createObjectURL(file);
-      const meta=waitVideo(video,'loadedmetadata',signal);
-      video.preload='auto';video.src=url;await meta;signal.throwIfAborted();
+      el('ImportStage').hidden=false;el('ImportPlay').hidden=true;
+      el('ImportPlay').onclick=()=>{importVideo.play().then(()=>{if(!signal.aborted)el('ImportPlay').hidden=true}).catch(()=>{if(!signal.aborted)status('動画を再生できません。保存済みのMP4動画でお試しください。')})};
+      const loaded=await openVideoFile(importVideo,file,signal,{onPlaybackBlocked:()=>{if(!signal.aborted){el('ImportPlay').hidden=false;status('「タップして動画を読み込む」を押してください。')}}});
+      importVideo.controls=false;
+      importRelease=loaded.close;signal.throwIfAborted();
     }
     const durations=[],files=[];
     let aspect;
     for(const clip of clips){
       await open(clip);
-      const ratio=video.videoWidth/video.videoHeight;
+      const ratio=importVideo.videoWidth/importVideo.videoHeight;
       if(aspect&&Math.abs(ratio/aspect-1)>.01)throw Error('動画の縦横比が違います。同じ向きと画面比率の動画を選んでください。');
-      aspect=ratio;durations.push(video.duration);
+      aspect=ratio;durations.push(importVideo.duration);
       if(clips.length>1)release();
     }
     const counts=clipBudget(durations),total=counts.reduce((s,n)=>s+n,0);
     for(let k=0;k<clips.length;k++){
       if(clips.length>1)await open(clips[k]);
       if(k)breaks.push(files.length);
-      const grab=grabber(video),n=counts[k];
+      const grab=grabber(importVideo),n=counts[k];
       for(let i=0;i<n;i++){
         signal.throwIfAborted();
-        const seek=waitVideo(video,'seeked',signal);video.currentTime=(i+.5)*durations[k]/n;
-        await seek;signal.throwIfAborted();files.push(await grab());signal.throwIfAborted();
+        await seekVideoFrame(importVideo,(i+.5)*durations[k]/n,signal);signal.throwIfAborted();files.push(await grab());signal.throwIfAborted();
         progress({stage:'動画 '+(k+1)+' / '+clips.length+' を展開',done:files.length,total});
       }
       release();
@@ -344,7 +355,7 @@ export function openWalk($,OrbitControls){
       let part;
       if(mode==='photos')part=await preparePhotos(file,signal,progress,base);
       else if(mode==='live')part=await record(signal,base);
-      else if(mode==='movie')part=await extract(file,signal,[]);
+      else if(mode==='movie'){progress({stage:'動画を受け取りました。映像を読み込んでいます…'});part=await extract(file,signal,[]);}
       else if(mode==='resume')part=file;
       else{
         const files=await (mode==='demo'?exampleFrames(signal):stairDemo(signal,mode==='fold'));
@@ -376,6 +387,10 @@ export function openWalk($,OrbitControls){
       console.warn('Walk scan',e.message);
       cancel((e instanceof DOMException?'カメラや動画を開けません。ブラウザのカメラ許可を確認するか、撮影済みの動画を選んでください。':
         /[ぁ-ん]/.test(e.message)?e.message:'解析できませんでした。短い動画でお試しください。')+(recovery?' 撮影画像は下書きに保存済みです。':''));
+      if(mode==='movie'&&!base&&!recoverable){
+        selectedVideo={input:el('File'),files:file,base:null};page('Selected');
+        el('SelectedInfo').textContent='選んだ動画は残しています。再試行するか「動画を選び直す」を使ってください。';
+      }
       if(recoverable){
         const ticket=version,button=el('RecoverySave');button.hidden=false;button.disabled=false;
         button.onclick=async()=>{
@@ -470,8 +485,8 @@ export function openWalk($,OrbitControls){
     if(photos)el('Budget').textContent=files.length<photoLimit?'あと'+(photoLimit-files.length)+'枚まで。共通する目印と新しい範囲を一緒に写した写真を足せます。':'写真は合計30枚までです。';
     el('Add').disabled=el('Append').disabled=locked;
     el('Add').onclick=()=>{stop();run('live',null,data)};
-    el('Append').onclick=()=>{stop();extra.click()};
-    extra.onchange=()=>{const list=Array.from(extra.files);extra.value='';if(list.length)run('movie',list,data)};
+    el('Append').onclick=()=>{stop();chooseVideo(extra,data)};
+    extra.onchange=()=>acceptVideo(extra,data);
     el('Save').disabled=false;el('Saved').textContent=data.recoveryDraft?'解析前の下書き保存済み。手動で追加保存することもできます。':'';
     el('Save').onclick=async()=>{
       el('Save').disabled=true;

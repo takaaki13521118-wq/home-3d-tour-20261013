@@ -2,7 +2,7 @@ import {plaster,updateInterior,disposeInterior} from './interior-detail.mjs?v=in
 import {setupBlenderExport} from './blender-export.mjs?v=daylight1';
 import {setupPhotoStudio} from './photo-studio.mjs?v=photo2';
 import {mapMarkup,mapMarker,visitable} from './tour-map.mjs?v=tour1';
-import {setupScan} from './scan.mjs?v=scan1';
+import {setupScan} from './scan.mjs?v=video1';
 import {batchBoxes,daylight,detailHome,wallFace,updateCutaway,surfaces as M} from './atmosphere.mjs?v=interior2';
 import {stage} from './staging.mjs?v=interior2';
 import {examplePlan} from './examples.mjs?v=studio1';
@@ -251,7 +251,7 @@ setupScan($,OrbitControls);
 $('#openWalkScan').onclick=async()=>{
  const button=$('#openWalkScan');button.disabled=true;
  try{
-   const {openWalk}=await import('./walk.mjs?v=tracking1');
+   const {openWalk}=await import('./walk.mjs?v=video1');
    if($('#scanDialog').open)openWalk($,OrbitControls);
  }catch(e){$('#scanStatus').textContent='歩き撮りを開けません。通信を確認し、公開サイトから開いてください。';console.warn(e)}
  finally{button.disabled=false}
