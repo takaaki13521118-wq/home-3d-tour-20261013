@@ -18,7 +18,7 @@ export function frameCount(duration){
 // Tiny luminance tiles: this reports usable detail in the image, not completed 3D geometry.
 export function inspect(data,prev,w=96,h=72){
   const gray=new Uint8Array(w*h),tiles=new Array(12).fill(0);
-  let light=0,change=0;
+  let light=0,change=0,sharpness=0;
   for(let i=0;i<gray.length;i++){
     const k=i*4;
     gray[i]=(data[k]+2*data[k+1]+data[k+2])/4;
@@ -26,7 +26,8 @@ export function inspect(data,prev,w=96,h=72){
   }
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
     const i=y*w+x;
-    if(Math.abs(4*gray[i]-gray[i-1]-gray[i+1]-gray[i-w]-gray[i+w])>23)
+    const lap=4*gray[i]-gray[i-1]-gray[i+1]-gray[i-w]-gray[i+w];sharpness+=lap*lap;
+    if(Math.abs(lap)>23)
       tiles[Math.floor(y*3/h)*4+Math.floor(x*4/w)]++;
   }
   const detail=tiles.map(v=>v>23),ok=detail.filter(Boolean).length,avg=light/gray.length,delta=change/gray.length;
@@ -34,7 +35,7 @@ export function inspect(data,prev,w=96,h=72){
     ok<3?'模様のある物やドア枠を一緒に映してください':delta>53?'速すぎるかもしれません。少しゆっくり':
     prev&&delta<1.4?'向きを変えるだけでなく、少し横へ移動してください':
     ok<7?'赤い部分も角度を変えて撮りましょう':'前の景色を残しながらゆっくり進んでください';
-  return {gray,detail,hint,usable:avg>=40&&avg<=230&&ok>=3&&delta<=53,delta};
+  return {gray,detail,hint,usable:avg>=40&&avg<=230&&ok>=3&&delta<=53,delta,sharpness:sharpness/((w-2)*(h-2))};
 }
 export function mapScan({cams,points,breaks=[],photos=false}){
   if(cams.length<3||points.length<32)throw Error('共通する特徴が少なすぎます。');

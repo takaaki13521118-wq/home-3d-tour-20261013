@@ -198,6 +198,10 @@ body.walkMode #compass{background:#ffffffdf}
 #wkMeasure label{display:block;margin-top:12px}
 #wkSizes,#wkDetection,#wkSaved{font-weight:650;white-space:pre-line}
 #wkSave,#wkPause,#wkRed,#wkFilm,#wkPreview{width:100%;margin-top:10px;border-radius:10px}
+#wkQuality{margin:10px 0 16px;border:2px solid #638579;background:#f0f6f2}
+#wkQuality[data-state="poor"]{border-color:#a54c27;background:#fff2e9;color:#512c1e}
+#wkQualityTitle{display:block;font-size:1.05rem;line-height:1.5}
+#wkRetry,#wkCaptureSave,#wkRecoverySave,#wkCaptureOpen{width:100%;margin-top:10px;min-height:44px}
 #walkDialog #wkRed[aria-pressed=true]{background:#fff0f1;color:#a62537;border-color:#d44c61}
 #wkObjects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 #wkObjects figure{margin:0;font-size:12px}

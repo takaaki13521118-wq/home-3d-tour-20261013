@@ -1,14 +1,15 @@
 import {panorama,checkSelection} from './walk-photos.mjs?v=iris1';
 import {decodeFrames} from './vendor/splat/src/io/frames.js';
 import {runSfM} from './vendor/splat/src/sfm/sfm.js?v=turn1';
-import {clipLinks,prunePoseSpikes} from './walk-core.mjs?v=photo1';
-self.onmessage=async ({data:{files,dim,breaks=[],photos=false,previous=[]}})=>{
+import {clipLinks,prunePoseSpikes} from './walk-core.mjs?v=tracking1';
+import {solveProfile} from './walk-quality.mjs?v=tracking1';
+self.onmessage=async ({data:{files,dim,breaks=[],photos=false,previous=[],detailed=false}})=>{
   try{
     const frames=await decodeFrames(files,{featMaxDim:dim,trainMaxDim:dim,exif:false});
     if(frames.length!==files.length){postMessage({error:photos?'写真を展開できませんでした。JPEGで試してください。':'動画の画像を展開できませんでした。別のブラウザか、短い動画をお試しください。'});return}
     let trial=0,passes=0;
     const recon=await runSfM(frames,()=>{},(i,x,y)=>frames[i].sampleColor(x,y),{
-      graph:photos||breaks.length?'dense':'walk',keepObservations:true,pairRelaxGap:!photos,workers:false,siftFeats:files.length>90?850:1250,
+      ...solveProfile(files.length,detailed,photos),graph:photos||breaks.length?'dense':'walk',keepObservations:true,pairRelaxGap:!photos,workers:false,
       onEvent:({stage,done,total,detail})=>{
         if(stage==='focal'){trial=done%total+1;passes=total}
         if(stage==='pass'&&detail?.final)trial=0;
