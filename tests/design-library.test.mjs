@@ -53,3 +53,11 @@ assert.ok(large.getItem(LIBRARY_KEY).length<2000000);
 large.setItem(LIBRARY_KEY,' '.repeat(8000001));assert.throws(()=>readLibrary(large),/大きすぎ/);
 assert.equal(large.getItem(LIBRARY_KEY).length,8000001);
 console.log('PASS: aggregate capacity preflight, unchanged data after rejection, old oversized library recovery and subsequent save');
+// A single supported model may exceed the former 200 KB reader limit.
+const fullOutline=Array.from({length:160},(_,i)=>({x:.5+.4*Math.cos(i*Math.PI/80),y:.5+.4*Math.sin(i*Math.PI/80)}));
+const legacyLarge={...plan,annotations:Array.from({length:60},(_,i)=>({kind:'room',name:'旧模型'+i,x:.5,y:.5,left:.1,right:.9,top:.1,bottom:.9,polygon:fullOutline}))};
+const legacyStorage=new MemoryStorage(),legacyRaw=JSON.stringify(legacyLarge);
+assert.ok(legacyRaw.length>200000);legacyStorage.setItem('houseDesignV1',legacyRaw);
+assert.equal(readLibrary(legacyStorage).items[0].design.annotations.length,60);
+assert.equal(legacyStorage.getItem('houseDesignV1'),legacyRaw,'reading an old large model is non-destructive');
+assert.equal(legacyStorage.getItem(LIBRARY_KEY),null,'recovery read does not migrate until an explicit save');

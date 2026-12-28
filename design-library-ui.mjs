@@ -1,4 +1,4 @@
-import {LIBRARY_SIZE_LIMIT,readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=capacity1';
+import {LIBRARY_SIZE_LIMIT,readLibrary,saveToLibrary,renameInLibrary,deleteFromLibrary,restoreDeletedDesign} from './design-library.mjs?v=qa20261228b';
 export function setupDesignLibrary({getDesign,onLoad,onDownload,onOpen,onClose,notify,getStorage=()=>localStorage}){
  const $=s=>document.querySelector(s),dialog=$('#libraryDialog'),select=$('#librarySelect');
  const status=t=>{$('#libraryStatus').textContent=t;};

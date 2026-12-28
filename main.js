@@ -1,13 +1,13 @@
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
 import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-rooms';
-import {setupDesignLibrary} from './design-library-ui.mjs?v=capacity2';
+import {setupDesignLibrary} from './design-library-ui.mjs?v=qa20261228b';
 import {setupPlanImport} from './plan-import.mjs?v=20261213-rooms';
 import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261213-rooms';
 import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';
 import {bindJoystick,walkingVector} from './joystick.mjs?v=20261207-fixes';
-import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261213-rooms';
+import {validateDesign,DESIGN_FILE_LIMIT,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=qa20261228b';
 import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
@@ -73,7 +73,7 @@ const ground=box(180,.12,180,0,-.12,0,mat('#d9ddd0'));ground.receiveShadow=true;
 box(14,.045,12,0,-.035,.4,mat('#d5cdbb'));const grid=new T.GridHelper(40,40,0xc2caba,0xcdd4c5);grid.position.y=-.048;scene.add(grid);
 function label(txt,x,z){const c=document.createElement('canvas');c.width=512;c.height=120;const cx=c.getContext('2d');cx.fillStyle='#fffffff0';cx.beginPath();cx.roundRect(4,4,504,112,25);cx.fill();cx.font='42px sans-serif';cx.fillStyle='#304c3d';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(txt,256,61);const tex=new T.CanvasTexture(c);const s=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false,transparent:true,toneMapped:false}));s.position.set(x,1.48,z);s.scale.set(1.55,.363,1);labels.add(s);}
 label('LDK 19.5帖',-2,1);label('洋室①',3,-2);label('洋室②',3,2);label('洗面',-1.45,-2.8);label('浴室',.5,-2.8);label('玄関',-3.8,-1.8);label('サンルーム',0,4.35);label('トイレ',-4.2,-3.2);labels.visible=false;
-let custom=null;let passWalls=false;
+let custom=null;let passWalls=false;let modelRevision=0,modelRead=0;
 const designHistory=createDesignHistory();
 let preserveSharedHash=false;
 let planDialogOpen=false;
@@ -87,7 +87,7 @@ function updateDesignUI(){
  if(custom){const total=document.createElement('div');total.textContent=`${custom.d.version===2?'矩形の仮床面積':'概算面積'} ${(custom.d.width*custom.d.depth).toFixed(1)} m²`;summary.append(total);const list=document.createElement('ul');list.id='roomAreas';for(const r of custom.rooms){const item=document.createElement('li');item.textContent=`${r.name}：${((r.x2-r.x1)*(r.z2-r.z1)).toFixed(1)} m²`;list.append(item);}summary.append(list);const note=document.createElement('div');note.textContent='壁厚を差し引く前の参考値です。';summary.append(note);}
 }
 function clearSharedHash(){if(location.hash.startsWith('#plan=')||location.hash.startsWith('#design='))window.history?.replaceState(null,'',location.pathname+location.search);}
-function restoreOriginal(record=true){if(record)clearSharedHash();disposeCustom();$('.room').innerHTML=originalRoomsHTML;$('.room').querySelectorAll('button').forEach(b=>b.onclick=()=>enter(b.dataset.room));shell.visible=true;contents.visible=true;document.querySelector('header h1').textContent='住まいを歩く';document.querySelector('header p').textContent='片流れ屋根の平屋 · 約10.01 × 8.65 m';setMode('outside');if(record)designHistory.push(null);updateDesignUI();}
+function restoreOriginal(record=true){modelRevision++;if(record)clearSharedHash();disposeCustom();$('.room').innerHTML=originalRoomsHTML;$('.room').querySelectorAll('button').forEach(b=>b.onclick=()=>enter(b.dataset.room));shell.visible=true;contents.visible=true;document.querySelector('header h1').textContent='住まいを歩く';document.querySelector('header p').textContent='片流れ屋根の平屋 · 約10.01 × 8.65 m';setMode('outside');if(record)designHistory.push(null);updateDesignUI();}
 function restoreHistory(direction){clearSharedHash();const d=designHistory[direction]();if(d){fillDesign(d);buildDesign(d,false);}else restoreOriginal(false);showToast(direction==='undo'?'ひとつ前の案に戻しました':'案をやり直しました');}
 function updateCurrentRoom(){let id=roomAt(camera.position.x,camera.position.z);if(custom?.d.version===2&&custom.space.rooms.length&&id&&spaceAt(custom.space,camera.position.x,camera.position.z)<0)id='planBoundary';if(id===locatedRoom)return;locatedRoom=id;const r=(custom?custom.views:roomViews)[id];if(id==='planBoundary')$('#location').textContent='出入口・部屋の境界';else if(r)$('#location').textContent=r.name;document.querySelectorAll('[data-room]').forEach(b=>b.classList.toggle('active',b.dataset.room===id));}
 
@@ -126,7 +126,7 @@ $('#floorPlanToggle').onclick = () => {
 };
 function customVisibility(m){updateFloorPlanView(m);originalLights.visible=!custom;grid.visible=m!=='inside';$('#chooseSpace').hidden=m!=='cut'||custom?.d.version!==2||!custom.space.rooms.length;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut';}
 function disposeCustom(){resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
-function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
+function buildDesign(input,record=true){const d=validateDesign(input);modelRevision++;if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
  const W=d.width/2,D=d.depth/2,C=d.height;
  const b=(w,h,dep,x,y,z,m=white,g=low)=>box(w,h,dep,x,y,z,m,g);
  b(d.width,.4,d.depth,0,.2,0,concrete);b(d.width,.16,d.depth,0,F-.08,0,floorMat);b(60,.1,60,0,-.12,0,mat('#d9ddd0'));custom.owned.add(low.children.at(-1).material);
@@ -248,7 +248,16 @@ window.houseViewerState=()=>({mode,meshes:scene.children.length,roof:roof.visibl
 
 $('#designForm').onsubmit=e=>{e.preventDefault();try{buildDesign(readDesign());showToast('新しい家を作成しました');}catch(err){showToast(err.message);}};
 $('#exportDesign').onclick=()=>{try{if(custom)downloadDesign(custom.d);}catch(e){showToast(e.message);}};
-$('#importDesign').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>200000)throw Error('モデルファイルが大きすぎます。');const d=validateDesign(JSON.parse(await file.text()));fillDesign(d);buildDesign(d);}catch(err){showToast('モデルファイルを読み込めませんでした。JSONの形式と内容を確認してください。');}finally{e.target.value='';}};
+$('#importDesign').onchange=async e=>{
+ const input=e.target,read=++modelRead,revision=modelRevision;let building=false;
+ try{
+  const file=input.files[0];if(!file)return;
+  if(file.size>DESIGN_FILE_LIMIT)throw Error('モデルファイルは2MB以内を選んでください。');
+  const text=await file.text();if(read!==modelRead||revision!==modelRevision)return;
+  const d=validateDesign(JSON.parse(text));building=true;fillDesign(d);buildDesign(d);showToast('モデルを読み込みました');
+ }catch(err){if(read===modelRead&&(building||revision===modelRevision))showToast('モデルファイルを読み込めませんでした。JSONの形式と内容を確認してください。');}
+ finally{if(read===modelRead)input.value='';}
+};
 $('#originalHouse').onclick=()=>restoreOriginal();
 $('#undoDesign').onclick=()=>{if(designHistory.canUndo)restoreHistory('undo');};
 $('#redoDesign').onclick=()=>{if(designHistory.canRedo)restoreHistory('redo');};

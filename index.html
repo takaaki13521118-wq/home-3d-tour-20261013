@@ -199,7 +199,7 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
    <p id="wkPauseInfo">6枚から、このブラウザに静止画を保存できます。</p>
    <button id="wkFinish" class="main">撮影を終えて解析</button>
   </div>
-  <section id="wkSelected" class="wkPanel" hidden><p id="wkSelectedInfo" role="status"></p><button id="wkUseVideo" class="main">選んだ動画を読み込む</button><div class="scanButtons"><button id="wkChooseAgain">動画を選び直す</button><button id="wkSelectedBack">戻る</button></div></section><div id="wkBusy" hidden><progress aria-label="解析の進み具合"></progress><div id="wkImportStage" hidden><video id="wkImportVideo" muted playsinline controls aria-label="読み込み中の動画"></video><button id="wkImportPlay" hidden>タップして動画を読み込む</button></div></div>
+  <section id="wkSelected" class="wkPanel" hidden><p id="wkSelectedInfo" role="status"></p><button id="wkUseVideo" class="main">選んだ動画を読み込む</button><div class="scanButtons"><button id="wkChooseAgain">動画を選び直す</button><button id="wkSelectedBack">戻る</button></div></section><div id="wkBusy" hidden><progress aria-label="解析の進み具合"></progress><p id="wkElapsed" role="timer" aria-live="off"></p><div id="wkImportStage" hidden><video id="wkImportVideo" muted playsinline controls aria-label="読み込み中の動画"></video><button id="wkImportPlay" hidden>タップして動画を読み込む</button></div></div>
   <p id="wkStatus" role="status"></p><button id="wkRecoverySave" hidden>撮影データをファイルに保存</button>
   <button id="wkCancel" hidden>中止する</button>
   <div id="wkResult" hidden><section id="wkQuality" class="wkPanel" role="status" hidden><strong id="wkQualityTitle"></strong><p id="wkQualityInfo"></p><button id="wkRetry">同じ撮影を詳しく再解析</button><p>画像は外部に送らず、端末内で照合する目印を増やします。時間がかかります。改善が確認できない場合は前の結果を残します。</p></section>
@@ -302,6 +302,6 @@ if(new URLSearchParams(location.search).has('classic')){
  document.querySelector('#scanDialog').remove();
  document.querySelector('#sampleOne').remove();
  document.querySelector('#sampleTwo').remove();
- await import('./main.js?v=capacity2');
-}else await import('./studio.mjs?v=qa20261228a');
+ await import('./main.js?v=qa20261228b');
+}else await import('./studio.mjs?v=qa20261228b');
 </script></body></html>

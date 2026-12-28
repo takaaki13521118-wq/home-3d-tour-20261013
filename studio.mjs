@@ -9,13 +9,13 @@ import {examplePlan} from './examples.mjs?v=studio1';
 import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
 import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-rooms';
-import {setupDesignLibrary} from './design-library-ui.mjs?v=capacity2';
+import {setupDesignLibrary} from './design-library-ui.mjs?v=qa20261228b';
 import {setupPlanImport} from './plan-import.mjs?v=studio1';
 import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=studio1';
 import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';
 import {bindJoystick,walkingVector} from './joystick.mjs?v=20261207-fixes';
-import {validateDesign,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=20261213-rooms';
+import {validateDesign,DESIGN_FILE_LIMIT,layoutRooms,slideMove,createDesignHistory,interiorStartRoom} from './house-core.mjs?v=qa20261228b';
 import {OrbitControls} from './vendor/OrbitControls.js';
 const $=s=>document.querySelector(s);
 let renderer;
@@ -31,7 +31,7 @@ const shell=new T.Group(),upper=new T.Group(),roof=new T.Group(),contents=new T.
 function box(w,h,d,x,y,z,m,g=shell,solid=false){const b=new T.Mesh(new T.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=true;b.receiveShadow=true;g.add(b);if(solid)solids.push({x,z,w,d});return b;}
 const grid=new T.GridHelper(40,40,0xc2caba,0xcdd4c5);
 grid.position.y=-.048;scene.add(grid);
-let custom=null;let passWalls=false;
+let custom=null;let passWalls=false;let modelRevision=0,modelRead=0;
 let navModel=null,miniMapOpen=false;
 const designHistory=createDesignHistory();
 let preserveSharedHash=false;
@@ -108,7 +108,7 @@ function customVisibility(m){
  $('#lighting').hidden=m==='cut'||!custom;
 updateFloorPlanView(m);grid.visible=m!=='inside'&&!custom?.furniture;$('#chooseSpace').hidden=true;if(!custom)return;for(const g of [shell,upper,roof,contents,labels,ceiling])g.visible=false;custom.high.visible=m!=='cut';for(const door of custom.outerDoors??[])door.visible=m==='inside';custom.top.visible=m==='outside';custom.lid.visible=m==='inside';custom.names.visible=m==='cut'&&!custom.furniture?.visible;}
 function disposeCustom(){disposeInterior(custom);resetRoute();passWalls=false;if(!custom)return;const geometries=new Set(),materials=new Set();custom.root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])if(custom.owned.has(m))materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose();});scene.remove(custom.root);custom=null;}
-function buildDesign(input,record=true){const d=validateDesign(input);if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
+function buildDesign(input,record=true){const d=validateDesign(input);modelRevision++;if(record&&!preserveSharedHash)clearSharedHash();if(d.version===2)return buildPlanDesign(d,record);disposeCustom();const root=new T.Group(),low=new T.Group(),high=new T.Group(),top=new T.Group(),lid=new T.Group(),names=new T.Group();root.add(low,high,top,lid,names);scene.add(root);const exterior=mat(d.wall),roofColor=mat(d.roofColor);custom={d,root,low,high,top,lid,names,owned:new Set([exterior,roofColor]),solids:[],views:{},...layoutRooms(d)};
  const W=d.width/2,D=d.depth/2,C=d.height;
  const b=(w,h,dep,x,y,z,m=white,g=low)=>box(w,h,dep,x,y,z,m,g);
  b(d.width,.4,d.depth,0,.2,0,concrete);b(d.width,.16,d.depth,0,F-.08,0,floorMat);b(60,.1,60,0,-.12,0,mat('#d9ddd0'));custom.owned.add(low.children.at(-1).material);
@@ -251,7 +251,7 @@ setupScan($,OrbitControls);
 $('#openWalkScan').onclick=async()=>{
  const button=$('#openWalkScan');button.disabled=true;
  try{
-   const {openWalk}=await import('./walk.mjs?v=qa20261228a');
+   const {openWalk}=await import('./walk.mjs?v=qa20261228b');
    if($('#scanDialog').open)openWalk($,OrbitControls);
  }catch(e){$('#scanStatus').textContent='歩き撮りを開けません。通信を確認し、公開サイトから開いてください。';console.warn(e)}
  finally{button.disabled=false}
@@ -259,7 +259,7 @@ $('#openWalkScan').onclick=async()=>{
 $('#homeButton').onclick=()=>{if(homeDialog.open)return;resetInput();setPanelOpen(false);planDialogOpen=true;orbit.enabled=false;homeDialog.showModal();};
 $('#closeHome').onclick=()=>homeDialog.close();
 homeDialog.addEventListener('close',()=>{if(!$('#planDialog').open&&!$('#mapDialog').open&&!$('#spaceDialog').open){planDialogOpen=false;orbit.enabled=mode!=='inside';}});
-$('#homePlan').onclick=()=>{homeDialog.close();$('#openPlanImport').click();};
+$('#homePlan').onclick=()=>{homeDialog.close();$('#planDialog').dispatchEvent(new Event('newdrawing'));$('#planFile').click();};
 $('#homeBlank').onclick=()=>{homeDialog.close();$('#editor').open=true;setPanelOpen(true);$('#editor').scrollIntoView({block:'start'});$('#editor summary').focus();};
 $('#homeView').onclick=()=>{homeDialog.close();$('#axon').click();};
 $('#homeWalk').onclick=()=>{homeDialog.close();$('#tour').click();};
@@ -311,7 +311,16 @@ window.houseViewerState=()=>({mode,meshes:scene.children.length,roof:roof.visibl
 
 $('#designForm').onsubmit=e=>{e.preventDefault();try{buildDesign(readDesign());showToast('新しい家を作成しました');}catch(err){showToast(err.message);}};
 $('#exportDesign').onclick=()=>{try{if(custom)downloadDesign(custom.d);}catch(e){showToast(e.message);}};
-$('#importDesign').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>200000)throw Error('モデルファイルが大きすぎます。');const d=validateDesign(JSON.parse(await file.text()));fillDesign(d);buildDesign(d);}catch(err){showToast('モデルファイルを読み込めませんでした。JSONの形式と内容を確認してください。');}finally{e.target.value='';}};
+$('#importDesign').onchange=async e=>{
+ const input=e.target,read=++modelRead,revision=modelRevision;let building=false;
+ try{
+  const file=input.files[0];if(!file)return;
+  if(file.size>DESIGN_FILE_LIMIT)throw Error('モデルファイルは2MB以内を選んでください。');
+  const text=await file.text();if(read!==modelRead||revision!==modelRevision)return;
+  const d=validateDesign(JSON.parse(text));building=true;fillDesign(d);buildDesign(d);showToast('モデルを読み込みました');
+ }catch(err){if(read===modelRead&&(building||revision===modelRevision))showToast('モデルファイルを読み込めませんでした。JSONの形式と内容を確認してください。');}
+ finally{if(read===modelRead)input.value='';}
+};
 $('#originalHouse').onclick=()=>{if(location.protocol==='file:')restoreOriginal();else location.assign('./?classic=1')};
 $('#undoDesign').onclick=()=>{if(designHistory.canUndo)restoreHistory('undo');};
 $('#redoDesign').onclick=()=>{if(designHistory.canRedo)restoreHistory('redo');};

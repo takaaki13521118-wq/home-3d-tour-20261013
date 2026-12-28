@@ -1,4 +1,6 @@
 import {validatePlanDesign} from './plan-core.mjs?v=20261213-rooms';
+// Covers the pretty-printed export of all supported walls/room outlines.
+export const DESIGN_FILE_LIMIT=2_000_000;
 export function validateDesign(v){
  if(v?.version===2)return validatePlanDesign(v);
  if(!v||v.version!==1)throw Error('この形式のモデルは読み込めません。');

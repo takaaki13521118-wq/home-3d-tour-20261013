@@ -1,4 +1,4 @@
-import {validateDesign} from './house-core.mjs?v=20261213-rooms';
+import {validateDesign,DESIGN_FILE_LIMIT} from './house-core.mjs?v=qa20261228b';
 export const LIBRARY_KEY='home3dSavedDesignsV1';
 export const LIBRARY_LIMIT=20;
 // Application limits in UTF-16 code units, not the browser's storage quota.
@@ -21,7 +21,7 @@ export function readLibrary(storage){
   return {version:1,items,deleted};
  }
  const old=storage.getItem('houseDesignV1');if(old===null)return blank();
- if(old.length>200000)throw Error('以前の保存モデルが大きすぎます。');
+ if(old.length>DESIGN_FILE_LIMIT)throw Error('以前の保存モデルが大きすぎます。');
  try{return {version:1,items:[{id:'legacy',savedAt:0,design:validateDesign(JSON.parse(old))}],deleted:null};}catch{throw Error('以前の保存モデルを読み取れません。既存データは変更していません。');}
 }
 function write(storage,library){

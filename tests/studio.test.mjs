@@ -20,6 +20,7 @@ class Element {
  click(){this.clicks=(this.clicks??0)+1;return this.onclick?.();}
  focus(){this.focused=true;}
  scrollIntoView(){}
+ dispatchEvent(event){this.handlers[event.type]?.(event);}
  setPointerCapture(){}
  querySelectorAll(){return [];}
  getBoundingClientRect(){return {left:0,top:0,width:1000,height:700};}
@@ -52,7 +53,7 @@ try {
   code=code.replace('./vendor/GLTFExporter.js','./GLTFExporter.mjs');
   if(name==='studio.mjs'){
    code=code.replace(/import \{OrbitControls\} from '[^']+';/,"class OrbitControls{constructor(){this.target=new T.Vector3()}update(){}}");
-   code=code.replace(/import \{setupPlanImport\} from '[^']+';/,'const setupPlanImport=options=>{globalThis.studioImportHooks=options;};');
+   code=code.replace(/import \{setupPlanImport\} from '[^']+';/,'const setupPlanImport=options=>{globalThis.studioImportHooks=options;$("#planDialog").addEventListener("newdrawing",()=>{options.onOpen();$("#planDialog").showModal()});$("#planDialog").addEventListener("close",options.onClose);};');
    code+='\nexport {$,custom,camera,mode,renderer,buildDesign,allowed,enter,shareURL,designFromHash,animate,prev,keys,padHeld,lookJoy,planDialogOpen,orbit,REST_PITCH,pitch,yaw};';
   }
   await fs.writeFile(path.join(temp,name),code);
@@ -109,7 +110,10 @@ try {
  assert.equal(app.planDialogOpen,true,'movement pauses while the home screen is open');
  $('#homePlan').click();
  assert.equal($('#homeDialog').open,false);
- assert.equal($('#openPlanImport').clicks,1,'3D generation opens the existing drawing importer');
+ assert.equal($('#planDialog').open,true,'3D generation opens the drawing importer');
+ assert.equal($('#planFile').clicks,1,'the home import action opens the file chooser');
+ assert.deepEqual(geometry(app.custom.d),original,'cancelling file choice must preserve the displayed house');
+ $('#planDialog').close();
  $('#homeButton').click();
  $('#homeBlank').click();
  assert.equal($('#editor').open,true,'the second home action opens the manual house form');
@@ -395,6 +399,26 @@ try {
   assert.equal(app.enter('customLiving'),true);assert.equal(app.mode,'inside');
   $('#facade').click();assert.equal(app.custom.high.visible,true);
  }
+ const manual=geometry(app.custom.d);let firstReady,secondReady;
+ const firstText=new Promise(r=>firstReady=r),secondText=new Promise(r=>secondReady=r);
+ const importModel=file=>$('#importDesign').onchange({target:{files:[file],value:'qa'}});
+ const early=importModel({size:200,text:()=>firstText}),latest=importModel({size:200,text:()=>secondText});
+ firstReady(JSON.stringify({...manual,name:'古いファイル'}));await early;
+ assert.equal(app.custom.d.name,manual.name,'older model does not replace the view while the latest file is pending');
+ secondReady(JSON.stringify({...manual,name:'最後に選んだファイル'}));await latest;
+ assert.equal(app.custom.d.name,'最後に選んだファイル');
+ assert.equal($('#toast').textContent,'モデルを読み込みました');
+ let cloudReady;const cloudText=new Promise(r=>cloudReady=r);
+ const cloudLoad=importModel({size:200,text:()=>cloudText});
+ app.buildDesign({...manual,name:'読み込み中に手で作った家'});
+ cloudReady(JSON.stringify({...manual,name:'遅れて届くファイル'}));await cloudLoad;
+ assert.equal(app.custom.d.name,'読み込み中に手で作った家','a completed new build invalidates an older pending import');
+ const polygon=Array.from({length:160},(_,i)=>({x:.5+.4*Math.cos(2*Math.PI*i/160),y:.5+.4*Math.sin(2*Math.PI*i/160)}));
+ const large={version:2,name:'上限内の輪郭を持つ大きな模型',width:10,depth:8,height:2.6,thickness:.12,wall:'#e9e4d8',roof:'none',walls:Array.from({length:400},(_,i)=>{const [x1,z1,x2,z2]=[[-5,-4,5,-4],[5,-4,5,4],[5,4,-5,4],[-5,4,-5,-4]][i%4];return {x1,z1,x2,z2,kind:'wall'}}),annotations:Array.from({length:60},(_,i)=>({kind:'room',name:'区画'+i,x:.5,y:.5,left:.1,right:.9,top:.1,bottom:.9,polygon})),roomsReviewed:true};
+ const {validateDesign}=await import(pathToFileURL(path.join(temp,'house-core.mjs')).href);
+ const exported=JSON.stringify(validateDesign(large),null,2),largeFile=new Blob([exported],{type:'application/json'});
+ assert.ok(largeFile.size>200000,'fixture exceeds the old reader cap');
+ await importModel(largeFile);assert.equal(app.custom.d.name,large.name,'a valid exported model must be readable');
  console.log('PASS: current studio entry, real scene/furnishing geometry, safe views, mode/input reset, idle rendering, save/JSON/share/history and import callback');
 } finally {
  await fs.rm(temp,{recursive:true,force:true});

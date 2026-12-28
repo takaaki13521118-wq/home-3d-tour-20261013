@@ -93,10 +93,16 @@ function solve(files,dim,signal,progress,breaks,photos,previous,detailed=false){
 export function openWalk($,OrbitControls){
   const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video'),importVideo=el('ImportVideo');
   let task,stream,finishLive,liveSnapshot,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
+  let elapsedTimer=null,elapsedStart=0;
   const status=s=>el('Status').textContent=s;
   const page=key=>{
     for(const k of ['Intro','Capture','Busy','Result','Selected'])el(k).hidden=k!==key;
     el('Cancel').hidden=!['Capture','Busy'].includes(key);
+    if(key==='Busy'&&elapsedTimer===null){
+      elapsedStart=Date.now();
+      const tick=()=>{const seconds=Math.floor((Date.now()-elapsedStart)/1000);el('Elapsed').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' 経過。処理中でも「中止する」で戻れます。';};
+      tick();elapsedTimer=setInterval(tick,1000);
+    }else if(key!=='Busy'&&elapsedTimer!==null){clearInterval(elapsedTimer);elapsedTimer=null;el('Elapsed').textContent='';}
     dialog.scrollTop=0;
   };
   function release(){
@@ -165,13 +171,14 @@ export function openWalk($,OrbitControls){
     try{data=liveSnapshot?.()}catch{}
     cancel(message);
     if(!data||data.files.length<6)return;
-    const ticket=version;
+    const ticket=version,read=captureRead;
+    offerCapture(data,'中断した撮影データの保存を開始しました。');
     status(message+' 撮影画像を下書きに保存しています。');
     try{
       await saveDraft(data);
-      if(dialog.open&&ticket===version){status(message+' 撮影画像は下書きに保存しました。「再開」で解析できます。');refresh();}
+      if(dialog.open&&ticket===version&&read===captureRead){el('RecoverySave').hidden=true;el('RecoverySave').onclick=null;status(message+' 撮影画像は下書きに保存しました。「再開」で解析できます。');refresh();}
     }catch{
-      if(dialog.open&&ticket===version){status(message+' 下書きに保存できません。「撮影データをファイルに保存」で残してください。');offerCapture(data,'中断した撮影データの保存を開始しました。');}
+      if(dialog.open&&ticket===version&&read===captureRead)status(message+' 下書きに保存できません。「撮影データをファイルに保存」で残してください。');
     }
   }
   function reset(msg=''){
