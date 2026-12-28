@@ -13,6 +13,7 @@ class Element{
 }
 const nodes=new Map(),$=s=>{if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s)};
 globalThis.document={hidden:false,createElement:()=>new Element(),addEventListener(){},removeEventListener(){}};
+globalThis.window=new EventTarget();
 Object.defineProperty(globalThis,'navigator',{value:{gpu:null},configurable:true});globalThis.innerHeight=744;globalThis.cancelAnimationFrame=()=>{};
 let count=24,transportError=false,draws=0,downloads=[];
 globalThis.resultDoubles={draw:()=>{draws++;return {dispose(){},focus(){},select(){},gaps(){},save(){},shell(){}}},download:(blob,name)=>downloads.push({blob,name})};
@@ -66,6 +67,20 @@ try{
  const row=$('#wkDrafts').children[1],exportDraft=row.children.find(c=>c.textContent==='撮影データ保存');
  const before=calls.length;await exportDraft.click();assert.equal(downloads.length,3);
  assert.equal(calls.length,before,'old draft exports without rerunning the solver');
+ $('#walkDialog').onclose();
+ globalThis.walkDraft=null;transportError=false;count=39;openWalk($,class{});await flush();
+ // Two file selections may finish in reverse order, especially with cloud files.
+ let firstReady,secondReady;
+ const firstText=new Promise(r=>firstReady=r),secondText=new Promise(r=>secondReady=r);
+ const firstFile={size:file.size,text:()=>firstText},secondFile={size:file.size,text:()=>secondText};
+ const initialCalls=calls.length;
+ const firstLoad=$('#wkCaptureFile').onchange({target:{files:[firstFile],value:'first'}});
+ const secondLoad=$('#wkCaptureFile').onchange({target:{files:[secondFile],value:'second'}});
+ const raw=JSON.parse(await file.text());
+ firstReady(JSON.stringify({...raw,height:'1.11'}));await flush();
+ assert.equal(calls.length,initialCalls,'an older file must not start after a newer selection');
+ secondReady(JSON.stringify({...raw,height:'2.22'}));await Promise.all([firstLoad,secondLoad]);await flush();
+ assert.equal($('#wkHeight').value,'2.22','the latest selected file wins');
  $('#walkDialog').onclose();
  console.log('PASS: real result UI, 24/39 gate, preserved cloud, stronger retry, retained frames after failure and capture export');
 }finally{await fs.rm(temp,{recursive:true,force:true});}

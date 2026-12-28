@@ -16,6 +16,8 @@ assert.throws(()=>combine(c,b),/4本/);
 assert.throws(()=>combine(a,{...b,seconds:102}),/3分/);
 assert.throws(()=>combine(a,{...b,aspect:.67}),/比率/);
 assert.equal(a.files.length,170);
+const singleton=combine({files:['first','second','third'],breaks:[1],seconds:2,aspect:1.5},{files:['fourth','fifth','sixth'],breaks:[],seconds:2,aspect:1.5});
+assert.deepEqual(singleton.files,['first','second','third','fourth','fifth','sixth'],'a one-frame segment must retain its only frame');
 const free=[],cloud=[];
 for(let u=0;u<20;u++)for(let v=0;v<20;v++){
   const x=u*.2,z=v*.2;

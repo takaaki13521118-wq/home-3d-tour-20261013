@@ -63,6 +63,33 @@ try {
  assert.equal(app.custom.d.name,examplePlan(1).name);
  assert.equal(app.mode,'cut');
  assert.ok(app.custom.island&&app.custom.seating,'sample A has kitchen and seating');
+ // Geometric review only: no structural, fire, stair or fall-safety judgement.
+ // Exclude decorative shadows and test solid furniture against doorway openings.
+ const {Box3,Vector3,Mesh,BoxGeometry}=await import(three);
+ function furnitureDoorHits(model){
+  model.root.updateMatrixWorld(true);
+  const doors=model.d.walls.filter(w=>w.kind==='door'),hits=[];
+  model.furniture.traverse(o=>{
+   if(!o.isMesh||o.userData.housePreviewOnly)return;
+   const bounds=new Box3().setFromObject(o);
+   if(bounds.max.y<.645||bounds.min.y>2.615)return;
+   for(const [i,w]of doors.entries()){
+    const gate=new Box3(new Vector3(Math.min(w.x1,w.x2)-.025,.645,Math.min(w.z1,w.z2)-.025),new Vector3(Math.max(w.x1,w.x2)+.025,2.615,Math.max(w.z1,w.z2)+.025));
+    if(bounds.intersectsBox(gate))hits.push(i);
+   }
+  });
+  return hits;
+ }
+ for(const id of ['sampleOne','sampleTwo']){
+  $('#'+id).click();
+  assert.deepEqual(furnitureDoorHits(app.custom),[],id+' furniture does not overlap door openings');
+  const w=app.custom.d.walls.find(w=>w.kind==='door');
+  const obstacle=new Mesh(new BoxGeometry(.3,1,.3));
+  obstacle.position.set((w.x1+w.x2)/2,1.1,(w.z1+w.z2)/2);app.custom.furniture.add(obstacle);
+  assert.ok(furnitureDoorHits(app.custom).length,'review detects a deliberately blocked opening');
+  obstacle.removeFromParent();obstacle.geometry.dispose();obstacle.material.dispose();
+ }
+ $('#sampleOne').click();
  const {updateInterior}=await import(pathToFileURL(path.join(temp,'interior-detail.mjs')).href);
  assert.doesNotThrow(()=>updateInterior({},'inside',app.camera.position,{},app.renderer),'old designs without furnishings stay usable');
  updateInterior(app.custom,'inside',app.camera.position,{},app.renderer);
@@ -358,6 +385,16 @@ try {
  $('#closePhoto').click();
  assert.equal($('#photoDialog').open,false);
  console.log('PASS: cutaway rotation, floor finish, model C and full interior/exterior walls');
+ // The manual form and existing version-1 saved houses use a different builder.
+ for(const side of ['north','south'])for(const bedrooms of [1,2,3]){
+  const d={version:1,name:'図面なしの検証',width:10,depth:9,height:2.6,bedrooms,ratio:.45,side,roof:bedrooms%2?'shed':'flat',wall:'#78815b',roofColor:'#b97d50'};
+  assert.doesNotThrow(()=>app.buildDesign(d),'manual house generation must build all wall groups');
+  assert.deepEqual(geometry(app.custom.d),d);assert.ok(app.custom.high.children.length>0);
+  assert.equal(app.custom.rooms.length,bedrooms+3);
+  for(const [id,view]of Object.entries(app.custom.views))assert.ok(app.allowed(view.p[0],view.p[2]),'manual house room is reachable: '+id);
+  assert.equal(app.enter('customLiving'),true);assert.equal(app.mode,'inside');
+  $('#facade').click();assert.equal(app.custom.high.visible,true);
+ }
  console.log('PASS: current studio entry, real scene/furnishing geometry, safe views, mode/input reset, idle rendering, save/JSON/share/history and import callback');
 } finally {
  await fs.rm(temp,{recursive:true,force:true});

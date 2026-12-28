@@ -112,7 +112,7 @@ function buildDesign(input,record=true){const d=validateDesign(input);if(record&
  const W=d.width/2,D=d.depth/2,C=d.height;
  const b=(w,h,dep,x,y,z,m=white,g=low)=>box(w,h,dep,x,y,z,m,g);
  b(d.width,.4,d.depth,0,.2,0,concrete);b(d.width,.16,d.depth,0,F-.08,0,floorMat);b(60,.1,60,0,-.12,0,mat('#d9ddd0'));custom.owned.add(low.children.at(-1).material);
- function cw(x1,z1,x2,z2,holes=[],ex=false){const horizontal=Math.abs(x2-x1)>.01,L=Math.hypot(x2-x1,z2-z1);const piece=(a,e,lo,hi)=>{if(e-a<.001||hi-lo<.001)return;const x=x1+(x2-x1)*(a+e)/2/L,z=z1+(z2-z1)*(a+e)/2/L;for(const [l,h,g] of [[lo,Math.min(hi,1.15),low],[Math.max(lo,1.15),hi,upperWall]])if(h>l)b(horizontal?e-a:.12,h-l,horizontal?.12:e-a,x,F+(l+h)/2,z,ex?exterior:white,g);if(lo<1&&hi>.5)custom.solids.push({x,z,w:horizontal?e-a:.12,d:horizontal?.12:e-a});};let start=0;for(const o of holes.sort((a,b)=>a.s-b.s)){piece(start,o.s-o.w/2,0,C);piece(o.s-o.w/2,o.s+o.w/2,0,o.b||0);piece(o.s-o.w/2,o.s+o.w/2,o.t,C);if(o.b){const x=x1+(x2-x1)*o.s/L,z=z1+(z2-z1)*o.s/L; b(horizontal?o.w:.05,o.t-o.b,horizontal?.05:o.w,x,F+(o.t+o.b)/2,z,glass,high);custom.solids.push({x,z,w:horizontal?o.w:.12,d:horizontal?.12:o.w});}start=o.s+o.w/2;}piece(start,L,0,C);}
+ function cw(x1,z1,x2,z2,holes=[],ex=false){const horizontal=Math.abs(x2-x1)>.01,L=Math.hypot(x2-x1,z2-z1);const piece=(a,e,lo,hi)=>{if(e-a<.001||hi-lo<.001)return;const x=x1+(x2-x1)*(a+e)/2/L,z=z1+(z2-z1)*(a+e)/2/L;for(const [l,h,g] of [[lo,Math.min(hi,1.15),low],[Math.max(lo,1.15),hi,high]])if(h>l)b(horizontal?e-a:.12,h-l,horizontal?.12:e-a,x,F+(l+h)/2,z,ex?exterior:white,g);if(lo<1&&hi>.5)custom.solids.push({x,z,w:horizontal?e-a:.12,d:horizontal?.12:e-a});};let start=0;for(const o of holes.sort((a,b)=>a.s-b.s)){piece(start,o.s-o.w/2,0,C);piece(o.s-o.w/2,o.s+o.w/2,0,o.b||0);piece(o.s-o.w/2,o.s+o.w/2,o.t,C);if(o.b){const x=x1+(x2-x1)*o.s/L,z=z1+(z2-z1)*o.s/L; b(horizontal?o.w:.05,o.t-o.b,horizontal?.05:o.w,x,F+(o.t+o.b)/2,z,glass,high);custom.solids.push({x,z,w:horizontal?o.w:.12,d:horizontal?.12:o.w});}start=o.s+o.w/2;}piece(start,L,0,C);}
  const window={s:W,w:1.6,b:.85,t:2.05};const entryOpening={s:W+1.2,w:.95,b:0,t:2.1};cw(-W,-D,W,-D,[custom.sign===1?{...window}:entryOpening],true);cw(-W,D,W,D,[custom.sign===1?entryOpening:{...window}],true);cw(-W,-D,-W,D,[{s:D,w:1.6,b:.85,t:2.05}],true);cw(W,-D,W,D,[{s:D,w:1.6,b:.85,t:2.05}],true);
  const split=custom.split;cw(-W,split,W,split,Array.from({length:d.bedrooms},(_,i)=>({s:(i+.5)*d.width/d.bedrooms,w:1,b:0,t:2.1})));
  for(let i=1;i<d.bedrooms;i++){const x=-W+i*d.width/d.bedrooms;cw(x,Math.min(-D*custom.sign,split),x,Math.max(-D*custom.sign,split));}
@@ -251,7 +251,7 @@ setupScan($,OrbitControls);
 $('#openWalkScan').onclick=async()=>{
  const button=$('#openWalkScan');button.disabled=true;
  try{
-   const {openWalk}=await import('./walk.mjs?v=video1');
+   const {openWalk}=await import('./walk.mjs?v=qa20261228a');
    if($('#scanDialog').open)openWalk($,OrbitControls);
  }catch(e){$('#scanStatus').textContent='歩き撮りを開けません。通信を確認し、公開サイトから開いてください。';console.warn(e)}
  finally{button.disabled=false}

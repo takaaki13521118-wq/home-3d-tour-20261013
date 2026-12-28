@@ -1,5 +1,5 @@
 import {photoBatch,photoLimit} from './walk-photos.mjs?v=iris2';
-import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=draft2';
+import {combine,drafts,saveDraft,readDraft,eraseDraft} from './walk-archive.mjs?v=qa20261228a';
 import {analyzeFloor,estimate} from './walk-surfaces.mjs?v=plus1';
 import {inspectObjects,createFilmExport} from './walk-media.mjs?v=film1';
 import {replaySpan,clipBudget,heading,sector,inspect,mapScan,trainingOptions} from './walk-core.mjs?v=tracking1';
@@ -92,7 +92,7 @@ function solve(files,dim,signal,progress,breaks,photos,previous,detailed=false){
 
 export function openWalk($,OrbitControls){
   const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video'),importVideo=el('ImportVideo');
-  let task,stream,finishLive,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
+  let task,stream,finishLive,liveSnapshot,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
   const status=s=>el('Status').textContent=s;
   const page=key=>{
     for(const k of ['Intro','Capture','Busy','Result','Selected'])el(k).hidden=k!==key;
@@ -100,12 +100,12 @@ export function openWalk($,OrbitControls){
     dialog.scrollTop=0;
   };
   function release(){
-    detach();detach=()=>{};finishLive=null;
+    detach();detach=()=>{};finishLive=null;liveSnapshot=null;
     stream?.getTracks().forEach(t=>t.stop());stream=null;
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
     importRelease();importRelease=()=>{};el('ImportStage').hidden=true;el('ImportPlay').hidden=true;
   }
-  let pending=null,version=0;
+  let pending=null,version=0,captureRead=0;
   async function refresh(){
     const list=el('Drafts'),ticket=++version;
     list.replaceChildren();
@@ -151,8 +151,31 @@ export function openWalk($,OrbitControls){
     if(!pending){reset(msg);return}
     pending.abort();pending=null;release();page('Result');status(msg+' 追加前の結果を残しました。');
   }
+  function offerCapture(data,message){
+    const ticket=version,button=el('RecoverySave');button.hidden=false;button.disabled=false;
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{const file=await encodeCapture(data);if(dialog.open&&ticket===version){download(file,'room-capture.house-scan');status(message)}}
+      catch(e){if(dialog.open&&ticket===version)status(e.message)}
+      finally{if(dialog.open&&ticket===version)button.disabled=false}
+    };
+  }
+  async function interruptCapture(message){
+    let data;
+    try{data=liveSnapshot?.()}catch{}
+    cancel(message);
+    if(!data||data.files.length<6)return;
+    const ticket=version;
+    status(message+' 撮影画像を下書きに保存しています。');
+    try{
+      await saveDraft(data);
+      if(dialog.open&&ticket===version){status(message+' 撮影画像は下書きに保存しました。「再開」で解析できます。');refresh();}
+    }catch{
+      if(dialog.open&&ticket===version){status(message+' 下書きに保存できません。「撮影データをファイルに保存」で残してください。');offerCapture(data,'中断した撮影データの保存を開始しました。');}
+    }
+  }
   function reset(msg=''){
-    pending?.abort();pending=null;version++;
+    pending?.abort();pending=null;version++;captureRead++;
     task?.abort();release();cloud?.dispose();cloud=null;gs?.dispose();gs=null;currentQuality=null;
     selectedVideo=null;
     el('Retry').onclick=el('CaptureSave').onclick=null;el('Quality').hidden=true;
@@ -168,17 +191,19 @@ export function openWalk($,OrbitControls){
   }
   const visibility=()=>{
     if(!document.hidden)return;
-    if(!el('Capture').hidden)cancel('画面が閉じたためカメラを停止しました。');
+    if(!el('Capture').hidden)interruptCapture('画面が閉じたためカメラを停止しました。');
     if(gs?.training)el('Train').click();
   };
-  dialog.onclose=()=>{reset();el('File').value=el('Extra').value='';document.removeEventListener('visibilitychange',visibility)};
+  const pagehide=()=>{if(!el('Capture').hidden)interruptCapture('ページを離れたためカメラを停止しました。')};
+  dialog.onclose=()=>{if(!el('Capture').hidden)interruptCapture('撮影画面を閉じました。');reset();el('File').value=el('Extra').value='';document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide)};
   el('Close').onclick=()=>dialog.close();
   el('Cancel').onclick=()=>cancel();el('Again').onclick=()=>reset();
   el('Finish').onclick=()=>{if(finishLive){el('Finish').disabled=true;finishLive()}};
   el('Start').onclick=()=>run('live');
-  el('Photos').onclick=()=>el('Images').click();
+  el('Photos').onclick=()=>{captureRead++;el('Images').click()};
   el('Images').onchange=e=>{const files=Array.from(e.target.files);if(files.length)run('photos',files)};
   function chooseVideo(input,base=null){
+    captureRead++;
     if(gs?.training)el('Train').click();
     selectedVideo={input,files:[],base};input.value='';page('Selected');
     el('SelectedInfo').textContent='動画を選んで戻ったら「選んだ動画を読み込む」を押してください。';status('動画の選択画面を開きます。');input.click();
@@ -201,13 +226,15 @@ export function openWalk($,OrbitControls){
   el('Try').onclick=()=>run('demo');
   el('StairDemo').onclick=()=>run('stairs');
   el('FoldDemo').onclick=()=>run('fold');
-  el('CaptureOpen').onclick=()=>el('CaptureFile').click();
+  el('CaptureOpen').onclick=()=>{captureRead++;el('CaptureFile').click()};
   el('CaptureFile').onchange=async e=>{
     const file=e.target.files[0];e.target.value='';if(!file)return;
-    const ticket=version;
-    try{const data=await decodeCapture(file);if(dialog.open&&ticket===version)run('resume',data)}catch(e){if(dialog.open&&ticket===version)status(e.message)}
+    const ticket=version,read=++captureRead;
+    status('保存した撮影データを読み込み中…');
+    try{const data=await decodeCapture(file);if(dialog.open&&ticket===version&&read===captureRead)run('resume',data)}catch(e){if(dialog.open&&ticket===version&&read===captureRead)status(e.message)}
   };
   document.addEventListener('visibilitychange',visibility);
+  window.addEventListener('pagehide',pagehide);
   dialog.showModal();page('Intro');refresh();
 
   async function record(signal,base){
@@ -238,8 +265,10 @@ export function openWalk($,OrbitControls){
     const seen=Array(12).fill(0);
     let prev=null,last=null,candidate=null,files=[],stride=400,next=0,still=0;
     const start=performance.now();
-    const snapshot=()=>({files:files.slice(0,180),breaks:[],aspect:video.videoWidth/video.videoHeight,seconds:Math.min(maxSeconds,(performance.now()-start)/1000)});
+    const aspect=video.videoWidth/video.videoHeight;
+    const snapshot=()=>({files:files.slice(0,180),breaks:[],aspect,seconds:Math.min(maxSeconds,(performance.now()-start)/1000)});
     let saving=false;
+    liveSnapshot=()=>!saving&&files.length>=6?combine(base,snapshot()):null;
     pause.onclick=async()=>{
       if(saving||files.length<6)return;
       saving=true;pause.disabled=true;el('Finish').disabled=true;
@@ -384,6 +413,14 @@ export function openWalk($,OrbitControls){
       page('Result');show(map,recon,data,dim,task.signal,pano);
     }catch(e){
       if(signal.aborted)return;
+      if(mode==='live'&&!recoverable){
+        try{recoverable=liveSnapshot?.()}catch{}
+        release();
+        if(recoverable&&!recoverable.demo){
+          try{await saveDraft(recoverable);recovery=true}catch{}
+          if(signal.aborted)return;
+        }
+      }
       console.warn('Walk scan',e.message);
       cancel((e instanceof DOMException?'カメラや動画を開けません。ブラウザのカメラ許可を確認するか、撮影済みの動画を選んでください。':
         /[ぁ-ん]/.test(e.message)?e.message:'解析できませんでした。短い動画でお試しください。')+(recovery?' 撮影画像は下書きに保存済みです。':''));
@@ -392,13 +429,7 @@ export function openWalk($,OrbitControls){
         el('SelectedInfo').textContent='選んだ動画は残しています。再試行するか「動画を選び直す」を使ってください。';
       }
       if(recoverable){
-        const ticket=version,button=el('RecoverySave');button.hidden=false;button.disabled=false;
-        button.onclick=async()=>{
-          button.disabled=true;
-          try{const file=await encodeCapture(recoverable);if(dialog.open&&ticket===version){download(file,'room-capture.house-scan');status('解析前の撮影データの保存を開始しました。')}}
-          catch(e){if(dialog.open&&ticket===version)status(e.message)}
-          finally{if(dialog.open&&ticket===version)button.disabled=false}
-        };
+        offerCapture(recoverable,'解析前の撮影データの保存を開始しました。');
       }
     }
   }

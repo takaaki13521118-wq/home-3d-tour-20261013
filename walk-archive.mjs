@@ -10,7 +10,7 @@ export function combine(a,b){
   const files=[],breaks=[];
   groups.forEach((group,i)=>{
     if(i)breaks.push(files.length);
-    for(let j=0;j<limits[i];j++)files.push(group[Math.round(j*(group.length-1)/(limits[i]-1))]);
+    for(let j=0;j<limits[i];j++)files.push(group[limits[i]===1?0:Math.round(j*(group.length-1)/(limits[i]-1))]);
   });
   return {files,breaks,seconds:a.seconds+b.seconds,aspect:a.aspect,demo:a.demo||b.demo,height:a.height};
 }

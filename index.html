@@ -173,7 +173,7 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
      <path d="M223 94L210 102L223 110" stroke="#178365" stroke-width="3"/>
      <circle cx="190" cy="72" r="8" stroke="#ce7933" stroke-width="3"/>
     </svg>
-    <strong>まず1部屋を撮影して、追跡状態を確認</strong><p>部屋全体を正確に3D化する機能は開発中です。点群が出ても、壁や家具の形を再現できたとは限りません。解析前の撮影画像は端末の下書きへ自動保存します。</p>
+    <strong>まず1部屋を撮影して、追跡状態を確認</strong><p>部屋全体を正確に3D化する機能は開発中です。点群が出ても、壁や家具の形を再現できたとは限りません。解析前の撮影画像は端末の下書きへ自動保存します。撮影中に画面が閉じたときも、6枚以上あれば下書き保存を試みます。</p>
     <p>スマホの通常カメラを水平に保ち、同じ家具や壁が重なるように外周をゆっくり歩きます。角では前後の壁を一緒に映し、最後に開始位置と同じ景色を再度映してください。まず1部屋の結果を確かめてから、隣の部屋を追加します。足元にもご注意ください。</p>
    </div>
    <div class="scanButtons"><button class="main" id="wkStart">撮影を始める</button><button id="wkMovie">動画を選ぶ（複数可）</button></div><button id="wkCaptureOpen">保存した撮影データを開く</button><input id="wkCaptureFile" type="file" accept=".house-scan,application/json" hidden>
@@ -200,7 +200,7 @@ body>canvas,header,header *,.north,.foot,.foot *,#movePad,#movePad *,#lookContro
    <button id="wkFinish" class="main">撮影を終えて解析</button>
   </div>
   <section id="wkSelected" class="wkPanel" hidden><p id="wkSelectedInfo" role="status"></p><button id="wkUseVideo" class="main">選んだ動画を読み込む</button><div class="scanButtons"><button id="wkChooseAgain">動画を選び直す</button><button id="wkSelectedBack">戻る</button></div></section><div id="wkBusy" hidden><progress aria-label="解析の進み具合"></progress><div id="wkImportStage" hidden><video id="wkImportVideo" muted playsinline controls aria-label="読み込み中の動画"></video><button id="wkImportPlay" hidden>タップして動画を読み込む</button></div></div>
-  <p id="wkStatus" role="status"></p><button id="wkRecoverySave" hidden>解析前の撮影データをファイルに保存</button>
+  <p id="wkStatus" role="status"></p><button id="wkRecoverySave" hidden>撮影データをファイルに保存</button>
   <button id="wkCancel" hidden>中止する</button>
   <div id="wkResult" hidden><section id="wkQuality" class="wkPanel" role="status" hidden><strong id="wkQualityTitle"></strong><p id="wkQualityInfo"></p><button id="wkRetry">同じ撮影を詳しく再解析</button><p>画像は外部に送らず、端末内で照合する目印を増やします。時間がかかります。改善が確認できない場合は前の結果を残します。</p></section>
    <div class="wkTabs"><button id="wk3D">3D点群</button><button id="wk2D">平面図</button><button id="wkGS">高画質3D</button></div>
@@ -303,5 +303,5 @@ if(new URLSearchParams(location.search).has('classic')){
  document.querySelector('#sampleOne').remove();
  document.querySelector('#sampleTwo').remove();
  await import('./main.js?v=capacity2');
-}else await import('./studio.mjs?v=video1');
+}else await import('./studio.mjs?v=qa20261228a');
 </script></body></html>
