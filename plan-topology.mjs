@@ -51,20 +51,29 @@ export function prepareRoomRebuild(candidates,openings=[],{scale=1,scaleY=scale,
  if(![scale,scaleY,tolerance].every(Number.isFinite)||scale<=0||scaleY<=0||tolerance<0)throw Error('実寸と壁厚を確認してください。');
  const next=structuredClone(candidates),polys=next.filter(c=>c.state==='accepted'&&c.polygon);
  for(const c of polys)checkPolygon(c.polygon);
- // Align overlapping, parallel shared edges only. No transitive drift beyond tolerance.
+ // Align shared edges only. Small independent hand-picked tilts may otherwise
+ // leave two almost coincident walls, one of them sealing the reviewed door.
+ // Never straighten a lone edge or a clearly diagonal wall. Every changed
+ // coordinate stays within the physical tolerance; groups cannot drift by chaining.
  for(const [axis,other,unit]of [['x','y',scale],['y','x',scaleY]]){
   const edges=[];
   for(const [owner,c]of polys.entries())for(let i=0;i<c.polygon.length;i++){
    const a=c.polygon[i],b=c.polygon[(i+1)%c.polygon.length];
-   if(Math.abs(a[axis]-b[axis])<1e-8)edges.push({owner,a,b,at:a[axis],lo:Math.min(a[other],b[other]),hi:Math.max(a[other],b[other])});
+   const normal=Math.abs(a[axis]-b[axis])*unit,along=Math.abs(a[other]-b[other])*(axis==='x'?scaleY:scale);
+   if(normal<1e-8||normal<=tolerance&&normal<=along*.02)edges.push({owner,a,b,at:(a[axis]+b[axis])/2,min:Math.min(a[axis],b[axis]),max:Math.max(a[axis],b[axis]),lo:Math.min(a[other],b[other]),hi:Math.max(a[other],b[other])});
   }
   const groups=[];for(const e of edges.sort((a,b)=>a.at-b.at)){
-   const g=groups.find(g=>(e.at-g[0].at)*unit<=tolerance+1e-9&&g.some(o=>o.owner!==e.owner&&Math.min(e.hi,o.hi)>Math.max(e.lo,o.lo)+1e-8)&&!g.some(o=>o.owner===e.owner&&Math.abs(o.at-e.at)>1e-8));
+   const g=groups.find(g=>(Math.max(e.max,...g.map(o=>o.max))-Math.min(e.min,...g.map(o=>o.min)))*unit<=tolerance+1e-9&&g.some(o=>o.owner!==e.owner&&Math.min(e.hi,o.hi)>Math.max(e.lo,o.lo)+1e-8)&&!g.some(o=>o.owner===e.owner&&Math.abs(o.at-e.at)>1e-8));
    if(g)g.push(e);else groups.push([e]);
   }
-  for(const g of groups)for(const e of g)e.a[axis]=e.b[axis]=g[0].at;
+  for(const g of groups)if(g.length>1){const at=Math.min(...g.map(o=>o.min));for(const e of g)e.a[axis]=e.b[axis]=at;}
  }
- for(const c of polys){checkPolygon(c.polygon);c.rect=polygonBounds(c.polygon);if(!inPolygon(c.polygon,c.x,c.y))Object.assign(c,interiorPoint(c.polygon));}
+ const originals=candidates.filter(c=>c.state==='accepted'&&c.polygon);
+ for(const [i,c]of polys.entries()){
+  checkPolygon(c.polygon);
+  if(c.polygon.some((p,j)=>Math.hypot((p.x-originals[i].polygon[j].x)*scale,(p.y-originals[i].polygon[j].y)*scaleY)>tolerance+1e-9))throw Error('共有する壁のずれが補正範囲を超えています。原図を見比べて部屋の角を合わせてください。');
+  c.rect=polygonBounds(c.polygon);if(!inPolygon(c.polygon,c.x,c.y))Object.assign(c,interiorPoint(c.polygon));
+ }
  const edges=polys.flatMap(c=>c.polygon.map((a,i)=>({a,b:c.polygon[(i+1)%c.polygon.length]})));
  const projected=openings.map(o=>{
   if(o.kind==='wall')return {...o};

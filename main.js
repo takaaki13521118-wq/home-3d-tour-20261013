@@ -2,7 +2,7 @@ import {semanticKinds} from './plan-semantic.mjs?v=20261213-rooms';
 import {planSpaces,spaceAt} from './plan-space.mjs?v=20261213-rooms';
 import {shareURL,designFromHash} from './share-codec.mjs?v=20261213-rooms';
 import {setupDesignLibrary} from './design-library-ui.mjs?v=qa20261228b';
-import {setupPlanImport} from './plan-import.mjs?v=qa20261228c';
+import {setupPlanImport} from './plan-import.mjs?v=qa20261228e';
 import {planSolids,planSpawn,planAllowed} from './plan-core.mjs?v=20261213-rooms';
 import {findWalkRoute} from './route-core.mjs?v=20261207-fixes';
 import * as T from 'three';

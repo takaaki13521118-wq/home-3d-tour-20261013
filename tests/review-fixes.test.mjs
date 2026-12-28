@@ -35,6 +35,28 @@ const recovered=traceRooms(fixture.lines,fixture.source.w,fixture.source.h);
 for(const [name,min,max]of [['LDK',22,24],['階段',3,4]]){const c=fixture.candidates.find(c=>c.name===name),r=recovered.find(r=>inPolygon(r.polygon,c.x,c.y));assert(r,name+' not found');const area=Math.abs((await import('../plan-topology.mjs?v=20261213-rooms')).polygonArea(r.polygon))*options.scale*options.scaleY;assert(area>min&&area<max,name+' leaked across its opening');}
 console.log('PASS: Claude house C manual nine-room rebuild, all 24 cropped lines, separate LDK and stair boundaries');
 
+// Independent finger-picked corners can create tiny opposite tilts on a shared
+// wall. Keep one complete doorway and its walkability, not two thin walls.
+const {makePlanDesign,planSolids,planAllowed}=await import('../plan-core.mjs');
+const {approvedAnnotations}=await import('../plan-semantic.mjs');
+for(const tilt of [.1,.5,1,2,3]){
+ const pair=[candidate('左室',[{x:10,y:10},{x:210,y:10},{x:210+tilt,y:410},{x:10,y:410}]),candidate('右室',[{x:210+tilt,y:10},{x:410,y:10},{x:410,y:410},{x:210,y:410}])];
+ const before=structuredClone(pair),review=prepareRoomRebuild(pair,[{x1:210,y1:155,x2:210,y2:245,kind:'door'}],{scale:.01,tolerance:.05});
+ assert.deepEqual(pair,before,'preview must not mutate the saved room outlines');
+ const d=makePlanDesign(review.lines,500,500,{width:5,annotations:approvedAnnotations(review.candidates,500,500),roomsReviewed:true});
+ const doors=d.walls.filter(w=>w.kind==='door');assert.equal(doors.length,1,'reviewed opening is not duplicated');
+ assert.ok(Math.abs(Math.hypot(doors[0].x2-doors[0].x1,doors[0].z2-doors[0].z1)-.9)<.0001,'opening keeps its width');
+ const x=(doors[0].x1+doors[0].x2)/2,z=(doors[0].z1+doors[0].z2)/2,solids=planSolids(d);
+ for(const dx of [-.2,-.1,0,.1,.2])assert.ok(planAllowed(d,x+dx,z,solids),'door can be crossed after rebuild');
+ for(const [i,c]of review.candidates.entries())for(const [j,p]of c.polygon.entries())assert.ok(Math.hypot(p.x-before[i].polygon[j].x,p.y-before[i].polygon[j].y)*.01<=.05+1e-9,'physical correction stays within the preview tolerance');
+}
+const diagonalPair=[candidate('斜め左',[{x:10,y:10},{x:210,y:10},{x:310,y:410},{x:10,y:410}]),candidate('斜め右',[{x:210,y:10},{x:410,y:10},{x:410,y:410},{x:310,y:410}])];
+const diagonal=prepareRoomRebuild(diagonalPair,[],{scale:.01,tolerance:.05});
+assert.deepEqual(diagonal.candidates.map(c=>c.polygon),diagonalPair.map(c=>c.polygon),'genuine diagonal walls stay diagonal');
+const lone=[candidate('単独の小さな傾き',[{x:10,y:10},{x:210,y:10},{x:211,y:410},{x:10,y:410}])];
+assert.deepEqual(prepareRoomRebuild(lone,[],{scale:.01,tolerance:.05}).candidates[0].polygon,lone[0].polygon,'a lone edge is not automatically straightened');
+console.log('PASS: tiny shared-edge tilts, valid model generation, doorway clearance, bounded preview corrections and preserved diagonal/lone walls');
+
 // A resize must use the last stable image center, not a scroll-clamped position.
 const {setupPlanComparison}=await import('../plan-compare.mjs?v=20261207-fixes');
 const elements=new Map();const $=s=>{if(!elements.has(s))elements.set(s,{checked:false,style:{},handlers:{},classList:{toggle(){}},addEventListener(t,fn){this.handlers[t]=fn;},getContext(){return {drawImage(){}};}});return elements.get(s);};
