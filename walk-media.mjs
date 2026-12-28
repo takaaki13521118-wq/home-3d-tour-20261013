@@ -41,7 +41,7 @@ export async function inspectObjects(files,poses,signal,progress){
           const ctx=preview.getContext('2d');ctx.drawImage(canvas,0,0);
           ctx.lineWidth=5;ctx.strokeStyle='#122e28';ctx.strokeRect(...bbox);
           ctx.lineWidth=3;ctx.strokeStyle='#82ffca';ctx.strokeRect(...bbox);
-          best.set(label,{label,score,preview,index});
+          best.set(label,{label,score,preview,index:poses[index].i});
         }
       }finally{bitmap.close()}
     }

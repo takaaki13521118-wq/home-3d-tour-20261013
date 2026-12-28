@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {recordView,createFilmExport} from '../walk-media.mjs';
+import {recordView,createFilmExport,inspectObjects} from '../walk-media.mjs';
 
 // Encoder and DOM doubles: failure/lifecycle checks, not real codec or phone QA.
 let mode='normal',supported=true,captures=0,instances=[];
@@ -72,3 +72,13 @@ try{
  assert.equal(output.record(canvas),null,'disposed screen cannot restart');
 }finally{URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
 console.log('PASS: video final chunks, empty/error/timeout, cancellation, track cleanup, retry, MP4/WebM and previous export preservation');
+
+// Dropped camera frames must not renumber the source image shown in a caption.
+let bitmapClosed=0,detectorClosed=0;
+globalThis.document={createElement:()=>({getContext:()=>({drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(10*8*4)}),strokeRect(){}})})};
+globalThis.createImageBitmap=async file=>{assert.equal(file,'frame-42');return {width:10,height:8,close(){bitmapClosed++}}};
+globalThis.Worker=class{postMessage(){queueMicrotask(()=>this.onmessage({data:{items:[{class:'chair',score:.9,bbox:[1,1,4,4]}]}}))}terminate(){detectorClosed++}};
+const objects=await inspectObjects(Array.from({length:43},(_,i)=>'frame-'+i),[{i:42}],new AbortController().signal,()=>{});
+assert.equal(objects[0].index,42,'object captions retain original capture IDs after tracking gaps');
+assert.equal(bitmapClosed,1);assert.equal(detectorClosed,1);
+console.log('PASS: object source-frame IDs and detector/bitmap cleanup');
