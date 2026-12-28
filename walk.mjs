@@ -54,8 +54,10 @@ async function preparePhotos(list,signal,progress,base){
   for(const file of list){
     signal.throwIfAborted();
     progress({stage:'写真を準備',done:result.length+1,total:list.length});
-    if(file.size>40000000||!/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+    if(file.size>40000000)
       throw Error('40MB以内の写真を選んでください。読み込めないときはJPEGに変換してください。');
+    if(!/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+      throw Error('対応形式はJPEG・PNG・WebP・HEIC・HEIF・AVIFです。読み込めない写真はJPEGに変換してください。');
     const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}).catch(()=>null);
     if(!bmp)throw Error('写真を開けません。JPEGまたはPNGでお試しください。');
     try{

@@ -82,5 +82,14 @@ try{
  secondReady(JSON.stringify({...raw,height:'2.22'}));await Promise.all([firstLoad,secondLoad]);await flush();
  assert.equal($('#wkHeight').value,'2.22','the latest selected file wins');
  $('#walkDialog').onclose();
+ openWalk($,class{});await flush();
+ const beforePhotoCalls=calls.length;
+ $('#wkImages').onchange({target:{files:Array(3).fill({size:37,type:'image/gif'})}});await flush();
+ assert.match($('#wkStatus').textContent,/対応形式.*JPEG/,'an unsupported format explains the format, not the size');
+ assert.doesNotMatch($('#wkStatus').textContent,/40MB/);
+ assert.equal($('#wkIntro').hidden,false);assert.equal(calls.length,beforePhotoCalls);
+ $('#wkImages').onchange({target:{files:Array(3).fill({size:40000001,type:'image/jpeg'})}});await flush();
+ assert.match($('#wkStatus').textContent,/40MB/,'an oversized supported photo explains its size limit');
+ assert.equal(calls.length,beforePhotoCalls);$('#walkDialog').onclose();
  console.log('PASS: real result UI, 24/39 gate, preserved cloud, stronger retry, retained frames after failure and capture export');
 }finally{await fs.rm(temp,{recursive:true,force:true});}
