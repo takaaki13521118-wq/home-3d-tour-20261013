@@ -94,7 +94,7 @@ function solve(files,dim,signal,progress,breaks,photos,previous,detailed=false){
 
 export function openWalk($,OrbitControls){
   const el=id=>$('#wk'+id),dialog=$('#walkDialog'),video=el('Video'),importVideo=el('ImportVideo');
-  let task,stream,finishLive,liveSnapshot,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
+  let task,stream,finishLive,liveSnapshot,liveSave=null,cloud,gs=null,currentQuality=null,selectedVideo=null,detach=()=>{},importRelease=()=>{};
   let elapsedTimer=null,elapsedStart=0;
   const status=s=>el('Status').textContent=s;
   const page=key=>{
@@ -108,7 +108,7 @@ export function openWalk($,OrbitControls){
     dialog.scrollTop=0;
   };
   function release(){
-    detach();detach=()=>{};finishLive=null;liveSnapshot=null;
+    detach();detach=()=>{};finishLive=null;liveSnapshot=null;liveSave=null;
     stream?.getTracks().forEach(t=>t.stop());stream=null;
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
     importRelease();importRelease=()=>{};el('ImportStage').hidden=true;el('ImportPlay').hidden=true;
@@ -171,13 +171,14 @@ export function openWalk($,OrbitControls){
   async function interruptCapture(message){
     let data;
     try{data=liveSnapshot?.()}catch{}
+    const checkpoint=liveSave;
     cancel(message);
     if(!data||data.files.length<6)return;
     const ticket=version,read=captureRead;
     offerCapture(data,'中断した撮影データの保存を開始しました。');
     status(message+' 撮影画像を下書きに保存しています。');
     try{
-      await saveDraft(data);
+      await (checkpoint||saveDraft(data));
       if(dialog.open&&ticket===version&&read===captureRead){el('RecoverySave').hidden=true;el('RecoverySave').onclick=null;status(message+' 撮影画像は下書きに保存しました。「再開」で解析できます。');refresh();}
     }catch{
       if(dialog.open&&ticket===version&&read===captureRead)status(message+' 下書きに保存できません。「撮影データをファイルに保存」で残してください。');
@@ -276,18 +277,21 @@ export function openWalk($,OrbitControls){
     const start=performance.now();
     const aspect=video.videoWidth/video.videoHeight;
     const snapshot=()=>({files:files.slice(0,180),breaks:[],aspect,seconds:Math.min(maxSeconds,(performance.now()-start)/1000)});
-    let saving=false;
-    liveSnapshot=()=>!saving&&files.length>=6?combine(base,snapshot()):null;
+    let saving=false,savingData=null;
+    liveSnapshot=()=>files.length>=6?(savingData||combine(base,snapshot())):null;
     pause.onclick=async()=>{
       if(saving||files.length<6)return;
       saving=true;pause.disabled=true;el('Finish').disabled=true;
       el('PauseInfo').textContent='保存中…';
+      let checkpoint;
       try{
-        await saveDraft(combine(base,snapshot()));
+        savingData=combine(base,snapshot());
+        checkpoint=liveSave=saveDraft(savingData);
+        await checkpoint;
         if(!signal.aborted)reset('下書きに保存しました。「再開」で解析できます。');
       }catch(e){
         if(!signal.aborted)el('PauseInfo').textContent=/[ぁ-ん]/.test(e.message)?e.message:'保存できません。空き容量をご確認ください。';
-      }finally{saving=false}
+      }finally{if(liveSave===checkpoint)liveSave=null;saving=false;savingData=null}
     };
     while(!done&&(saving||performance.now()-start<maxSeconds*1000)){
       if(saving){signal.throwIfAborted();await delay(100);continue}

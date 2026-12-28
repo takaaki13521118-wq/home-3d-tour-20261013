@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)),temp=await fs.mkdtemp(path.join(os.tmpdir(),'house-walk-interrupt-'));
-let clock=0,shot=0,stops=0,saved=[],quota=false,saveGate=null;
+let clock=0,shot=0,stops=0,saved=[],quota=false,saveGate=null,saveCalls=0;
 const realTimer=setTimeout;
 globalThis.setTimeout=(fn,ms,...args)=>realTimer(()=>{clock+=ms;fn(...args)},0);
 globalThis.performance={now:()=>clock};
@@ -18,7 +18,7 @@ const nodes=new Map(),$=s=>{if(!nodes.has(s))nodes.set(s,new Element());return n
 const doc=new EventTarget();doc.hidden=false;doc.createElement=()=>new Element();globalThis.document=doc;
 globalThis.window=new EventTarget();globalThis.innerHeight=744;globalThis.cancelAnimationFrame=()=>{};
 Object.defineProperty(globalThis,'navigator',{value:{mediaDevices:{getUserMedia:async()=>{const t={enabled:true,readyState:'live',stop(){stops++}};return {getTracks:()=>[t],getVideoTracks:()=>[t]}}}},configurable:true});
-globalThis.captureTestSave=async d=>{const copy=structuredClone(d);if(saveGate)await saveGate;if(quota)throw new DOMException('quota','QuotaExceededError');saved.push(copy);return 'checkpoint'};
+globalThis.captureTestSave=async d=>{saveCalls++;const copy=structuredClone(d);if(saveGate)await saveGate;if(quota)throw new DOMException('quota','QuotaExceededError');saved.push(copy);return 'checkpoint'};
 const settle=async check=>{for(let i=0;i<200&&!check();i++)await new Promise(r=>realTimer(r,1));assert.ok(check(),'capture event should settle: '+$('#wkStatus').textContent+' / '+$('#wkHint').textContent)};
 try{
  let code=await fs.readFile(path.join(root,'walk.mjs'),'utf8');
@@ -68,6 +68,26 @@ try{
  $('#wkMovie').click();const selectedStatus=$('#wkStatus').textContent;
  saveReady();await new Promise(r=>realTimer(r,20));
  assert.equal($('#wkStatus').textContent,selectedStatus,'a late checkpoint cannot replace the new video-selection status');
+ $('#walkDialog').open=false;$('#walkDialog').onclose();saveGate=null;
+ // Backgrounding while a manual checkpoint is pending must retain the same frames.
+ let pendingReady;saveGate=new Promise(r=>pendingReady=r);quota=true;doc.hidden=false;
+ openWalk($,class{});$('#wkStart').click();
+ await settle(()=>/・ (?:[6-9]|\d{2})枚/.test($('#wkStatus').textContent));
+ const manualSave=$('#wkPause').click();await new Promise(r=>realTimer(r,1));
+ doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));
+ pendingReady();await manualSave;await new Promise(r=>realTimer(r,20));
+ assert.equal($('#wkRecoverySave').hidden,false,'background during a failed manual save must still offer captured frames');
+ assert.match($('#wkStatus').textContent,/保存できません/);
+ $('#walkDialog').open=false;$('#walkDialog').onclose();saveGate=null;quota=false;
+ let successfulReady;saveGate=new Promise(r=>successfulReady=r);doc.hidden=false;
+ openWalk($,class{});$('#wkStart').click();
+ await settle(()=>/・ (?:[6-9]|\d{2})枚/.test($('#wkStatus').textContent));
+ const callCount=saveCalls,savedCount=saved.length,successfulSave=$('#wkPause').click();
+ await new Promise(r=>realTimer(r,1));doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));
+ successfulReady();await successfulSave;await new Promise(r=>realTimer(r,20));
+ assert.equal(saveCalls,callCount+1,'manual and background checkpoints share the same save');
+ assert.equal(saved.length,savedCount+1,'a successful pending checkpoint is not duplicated');
+ assert.equal($('#wkRecoverySave').hidden,true);assert.match($('#wkStatus').textContent,/下書きに保存しました/);
  $('#walkDialog').open=false;$('#walkDialog').onclose();saveGate=null;
  console.log('PASS: background capture checkpoint, stopped camera, Japanese status and recovery export after quota failure');
 }finally{globalThis.setTimeout=realTimer;await fs.rm(temp,{recursive:true,force:true})}
