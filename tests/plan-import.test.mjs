@@ -15,6 +15,8 @@ setupPlanImport({readOCR:(...a)=>semanticOCR(...a),getDesign:()=>currentDesign,o
 $('#openPlanImport').onclick();assert.equal(opened,1);assert.equal($('#planDialog').open,true);
 const file=new Blob(['fixture'],{type:'image/png'});file.name='平面図.png';
 await $('#planFile').onchange({target:{files:[file],value:'file'}});assert.equal($('#planBuild').disabled,false);assert.match($('#planCount').textContent,/4 本/);
+assert.equal($('#semanticAnalyze').disabled,false,'image completion enables recognition without a zoom or edit');
+assert.equal($('#topologyFindDoors').disabled,false,'image completion enables opening search without another edit');
 assert.equal($('#planQuick3D').hidden,false);$('#planQuick3D').onclick();assert.equal(builtOptions.floorPlan.width,240);assert.equal(builtOptions.floorPlan.height,180);assert.equal(result.floorPlan,undefined);assert.equal(result.version,2);assert.equal(result.width,12);assert.equal(result.depth,9);assert.equal(result.walls.length,4);assert.equal(closed,1);
 const click=(x,y)=>{const e={pointerId:1,clientX:x,clientY:y,preventDefault(){}};$('#planCanvas').handlers.pointerdown(e);$('#planCanvas').handlers.pointerup(e);};
 $('#planTool').value='wall';click(120,24);click(120,155);$('#planBuild').onclick();assert.equal(result.walls.length,5);
@@ -24,6 +26,8 @@ $('#planTool').value='scale';click(20,20);click(220,20);assert.equal(+$('#planWi
 $('#planKnownLength').value='8';$('#planKnownLength').handlers.input();assert.equal(+$('#planWidth').value,9.6);assert.match($('#planStatus').textContent,/8 m/);
 $('#openPlanImport').onclick();const pdf=new Blob(['pdf'],{type:'application/pdf'});pdf.name='plan.pdf';await $('#planFile').onchange({target:{files:[pdf],value:'file'}});assert.equal($('#planPageRow').hidden,false);assert.equal($('#planPage').children.length,3);assert.equal($('#planBuild').disabled,true);assert.equal($('#planCount').textContent.includes('0 本'),true);
 $('#planPage').value='2';await $('#planPage').onchange();assert.equal($('#planBuild').disabled,false);assert.equal($('#planDialog').open,true);
+assert.equal($('#semanticAnalyze').disabled,false,'PDF page completion enables recognition immediately');
+assert.equal($('#topologyFindDoors').disabled,false,'PDF page completion enables opening search immediately');
 const invalid=new Blob(['invalid'],{type:'application/zip'});invalid.name='test.zip';await $('#planFile').onchange({target:{files:[invalid],value:'file'}});assert.equal($('#planBuild').disabled,false);assert.match($('#planStatus').textContent,/読み込めません/);assert.equal($('#planCount').textContent.includes('4 本'),true);
 console.log('PASS: image/PDF upload wiring, page selection, editing, undo/redo, scale, model build and failure state');
 // Automatic path: no build-button click is required after image selection.

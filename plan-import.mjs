@@ -56,7 +56,7 @@ export function setupPlanImport({onBuild,onOpen,onClose,getDesign=()=>null,loadC
   $('#planUndo').disabled=locked||!undo.length;$('#planRedo').disabled=locked||!redo.length;
   $('#planZoomIn').disabled=!ready||zoom>=4;$('#planZoomOut').disabled=!ready||zoom<=1;$('#planZoomFit').disabled=!ready;
  }
- const setBusy=v=>{busy=v;controls();};
+ const setBusy=v=>{busy=v;controls();semantic?.render();topology?.render();};
  function setZoom(value){
   const viewport=$('#planViewport'),old=zoom;zoom=Math.max(1,Math.min(4,value));
   const cx=(viewport.scrollLeft||0)+(viewport.clientWidth||0)/2,cy=(viewport.scrollTop||0)+(viewport.clientHeight||0)/2;
